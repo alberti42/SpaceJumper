@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - "Switch instantly with ⌘Tab" needs Accessibility access. On every Space change macOS makes an app of the new Space active; SpaceJumper took an activation up to 0.1 s after macOS announced the change for macOS's and did not follow it, and a later one for yours. It now decides by whether you pressed a key or clicked since the change, which an event tap sees, and a slow Mac can no longer make it switch back to the Space it came from.
+- From macOS 27.2.1 on, trackpad swipes no longer ask the Dock whether App Exposé is open: macOS itself now switches Spaces on a swipe in App Exposé, and the Dock no longer shows App Exposé to Accessibility. Swipes in App Exposé switch instantly, as elsewhere.
 - App shortcuts bring the app forward again, once, when macOS gives the focus to another app during the switch, until you press a key or click; before, for 0.1 s after macOS announced the change. This needs Accessibility access too.
 
 ## [0.8.0] - 2026-11-14

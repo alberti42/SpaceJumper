@@ -106,7 +106,7 @@ final class GestureTap {
                 phase: DockSwipeEvent.Phase(rawValue: Int(event.getIntegerValueField(Field.phase))),
                 progress: event.getDoubleValueField(Field.progress),
                 velocity: event.getDoubleValueField(Field.velocityX))
-            let leftToDock = swipe.phase == .began && Self.dockExposeView().leavesSwipesToDock
+            let leftToDock = swipe.phase == .began && Self.asksDock && Self.dockExposeView().leavesSwipesToDock
             verdict = interceptor.handle(swipe, leftToDock: leftToDock)
             log.debug("swipe phase \(event.getIntegerValueField(Field.phase), privacy: .public) progress \(swipe.progress, privacy: .public) velocity \(swipe.velocity, privacy: .public) leftToDock \(leftToDock, privacy: .public) -> \(String(describing: verdict.action), privacy: .public) \(verdict.switchDirection?.rawValue ?? "", privacy: .public)")
         default:
@@ -129,6 +129,11 @@ final class GestureTap {
             return Unmanaged.passUnretained(event)
         }
     }
+
+    /// Whether a swipe asks the Dock for its view (see
+    /// `DockExposeView.isAskedOnSwipe`; deprecated).
+    private static let asksDock = DockExposeView.isAskedOnSwipe(
+        macOS: ProcessInfo.processInfo.operatingSystemVersion)
 
     /// Mission Control or App Exposé, from the Dock's accessibility tree; see
     /// `DockExposeView`. Asked once per swipe, at Began. A slow Dock counts

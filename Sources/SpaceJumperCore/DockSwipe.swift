@@ -1,3 +1,4 @@
+import Foundation
 /// One horizontal Dock swipe event from the trackpad (event type 30, "Dock
 /// control", with IOHIDEventType 23, "Dock swipe"), reduced to what the
 /// interceptor needs. Field numbers are in the app's `GestureTap`; they follow
@@ -143,4 +144,16 @@ public enum DockExposeView: Equatable, Sendable {
     /// In App Exposé macOS does not switch Spaces on a swipe, so swipes are
     /// left to the Dock there.
     public var leavesSwipesToDock: Bool { self == .appExpose }
+
+    /// Whether a swipe has to ask the Dock which view it shows. On macOS
+    /// 27.2.1 macOS switches Spaces on a swipe in App Exposé itself, and the
+    /// Dock no longer shows the `mc` and `appexpose` groups (2026-12-04), so
+    /// the question is skipped from that version on. Needed on 27.0.1; the
+    /// versions in between were not tested.
+    ///
+    /// Deprecated: remove this check, `GestureTap.dockExposeView()` and
+    /// `leavesSwipesToDock` when SpaceJumper requires macOS 27.2.1.
+    public static func isAskedOnSwipe(macOS version: OperatingSystemVersion) -> Bool {
+        (version.majorVersion, version.minorVersion, version.patchVersion) < (27, 2, 1)
+    }
 }

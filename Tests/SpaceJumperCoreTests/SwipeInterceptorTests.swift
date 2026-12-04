@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import SpaceJumperCore
 
@@ -61,6 +62,21 @@ private func ended(velocity: Double = 0) -> DockSwipeEvent { DockSwipeEvent(phas
         #expect(DockExposeView.appExpose.leavesSwipesToDock)
         #expect(!DockExposeView.missionControl.leavesSwipesToDock)
         #expect(!DockExposeView.none.leavesSwipesToDock)
+    }
+
+    /// macOS 27.2.1 switches Spaces in App Exposé itself; before, the Dock
+    /// is asked.
+    @Test func theDockIsAskedBeforeMacOS27_2_1() {
+        func v(_ major: Int, _ minor: Int, _ patch: Int) -> OperatingSystemVersion {
+            OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: patch)
+        }
+        #expect(DockExposeView.isAskedOnSwipe(macOS: v(15, 7, 0)))
+        #expect(DockExposeView.isAskedOnSwipe(macOS: v(26, 4, 1)))
+        #expect(DockExposeView.isAskedOnSwipe(macOS: v(27, 0, 1)))
+        #expect(DockExposeView.isAskedOnSwipe(macOS: v(27, 2, 0)))
+        #expect(!DockExposeView.isAskedOnSwipe(macOS: v(27, 2, 1)))
+        #expect(!DockExposeView.isAskedOnSwipe(macOS: v(27, 3, 0)))
+        #expect(!DockExposeView.isAskedOnSwipe(macOS: v(28, 0, 0)))
     }
 
     @Test func cancelledEndsTracking() {

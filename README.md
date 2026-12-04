@@ -184,8 +184,8 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
   launch SpaceJumper asks for it; Settings shows whether it has it. Without
   it, or with "Switch instantly on trackpad swipes" off, swipes keep macOS's
   animation. SpaceJumper only looks at the trackpad's Dock swipe events and,
-  when a swipe begins, at the Dock's accessibility elements to tell whether
-  App Exposé is open. It does not read the keyboard.
+  before macOS 27.2.1, when a swipe begins, at the Dock's accessibility
+  elements to tell whether App Exposé is open. It does not read the keyboard.
 - Moving the pointer with the focus needs Accessibility access: SpaceJumper
   watches which window has the keyboard focus, asks which app is under a
   click, and notes that a key was pressed, not which one. An event tap sees
@@ -341,9 +341,11 @@ Dock never starts its slide; at the first changed event that moved, it
 switches one Space in that direction, as the keyboard shortcuts do. From macOS
 27 on, the ended event is passed on with its motion set to zero, because the
 Dock needs it to finish the gesture. Swipes inside Mission Control are
-intercepted in the same way. Swipes inside App Exposé are left to the Dock,
-which does not switch Spaces there; SpaceJumper recognises App Exposé from
-the Dock's accessibility elements when a swipe begins.
+intercepted in the same way. Before macOS 27.2.1, swipes inside App Exposé
+are left to the Dock, which does not switch Spaces there; SpaceJumper
+recognises App Exposé from the Dock's accessibility elements when a swipe
+begins. From macOS 27.2.1 on, macOS switches Spaces in App Exposé too, so
+SpaceJumper intercepts those swipes as well.
 
 ### ⌘Tab
 

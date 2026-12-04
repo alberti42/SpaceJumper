@@ -78,7 +78,8 @@ you set it.
 - **Pointer follows the focus** (off by default): when a window gets the
   keyboard focus (⌘Tab, ⌘\`, an app shortcut, a click in the Dock or Mission
   Control), the pointer moves to its centre. If your last click was on that
-  app, the pointer stays where it is. Turn it on in Settings → macOS; it
+  app, the pointer stays where it is. When you quit or hide the active app,
+  the pointer stays too. Turn it on in Settings → macOS; it
   needs Accessibility access.
 - **Menu-bar item** showing the number of the current Space. It can have a frame, to tell it apart from other numbers
   in the menu bar: an outline or a filled shape with the number cut out, as a

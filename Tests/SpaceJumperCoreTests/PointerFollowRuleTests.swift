@@ -38,4 +38,15 @@ import Testing
         #expect(rule.follows(focusIn: 7))
         #expect(!rule.lastInputWasClick(on: nil))
     }
+
+    /// ⌘Q or ⌘H: macOS activates another app, which does not get the
+    /// pointer; the next key press does.
+    @Test func staysAfterTheActiveAppClosed() {
+        var rule = PointerFollowRule()
+        rule.record(.key)
+        rule.record(.appClosed)
+        #expect(!rule.follows(focusIn: 7))
+        rule.record(.key)
+        #expect(rule.follows(focusIn: 7))
+    }
 }

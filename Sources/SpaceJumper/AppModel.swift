@@ -304,13 +304,15 @@ final class AppModel: ObservableObject {
             return
         }
         followedApp = nil
-        pointerFollower.appActivated(app, duringSpaceChange: false)
         // When the active app is hidden or quits, macOS activates another
         // app and does not change the Space. The activation arrives 10–16 ms
         // before the hide or quit is announced, but the previous app already
         // reports itself hidden, or its process is gone (macOS 27.0.1).
-        if let previous, previous != app,
-           previous.isHidden || previous.isTerminated || kill(previous.processIdentifier, 0) != 0 {
+        let previousClosed = if let previous, previous != app {
+            previous.isHidden || previous.isTerminated || kill(previous.processIdentifier, 0) != 0
+        } else { false }
+        pointerFollower.appActivated(app, duringSpaceChange: false, afterClose: previousClosed)
+        if previousClosed, let previous {
             log.info("activate \(name, privacy: .public) after \(previous.localizedName ?? "?", privacy: .public) was hidden or quit; not followed")
             return
         }

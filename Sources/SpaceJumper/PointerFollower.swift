@@ -81,11 +81,17 @@ final class PointerFollower {
     /// app of the new Space by itself; then the pointer follows only when
     /// the user chose the app: `userChose` (an app shortcut), or a click in
     /// the Dock or Mission Control.
-    func appActivated(_ app: NSRunningApplication, duringSpaceChange: Bool, userChose: Bool = false) {
+    func appActivated(_ app: NSRunningApplication, duringSpaceChange: Bool, userChose: Bool = false,
+                      afterClose: Bool = false) {
         guard isRunning else { return }
         let pid = app.processIdentifier
         // An observer that failed while the app was launching gets another try.
         observe(pid)
+        if afterClose {
+            rule.record(.appClosed)
+            log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated after the active app quit or was hidden")
+            return
+        }
         if duringSpaceChange, !userChose, !rule.lastInputWasClick(on: Self.dockPID()) {
             log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated by the Space change")
             return

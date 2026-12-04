@@ -84,6 +84,7 @@ final class AppModel: ObservableObject {
         didSet {
             UserDefaults.standard.set(try? JSONEncoder().encode(appShortcuts), forKey: Key.appShortcuts)
             registerHotKeys()
+            updateInputTap()
         }
     }
 
@@ -91,7 +92,10 @@ final class AppModel: ObservableObject {
     /// (⌘Tab, the Dock). Acts only while macOS's own option is off; off by
     /// default.
     @Published var switchesOnActivation: Bool {
-        didSet { UserDefaults.standard.set(switchesOnActivation, forKey: Key.switchesOnActivation) }
+        didSet {
+            UserDefaults.standard.set(switchesOnActivation, forKey: Key.switchesOnActivation)
+            updateInputTap()
+        }
     }
 
     /// Move the pointer to the centre of the window that gets the keyboard
@@ -99,11 +103,12 @@ final class AppModel: ObservableObject {
     @Published var pointerFollowsActivation: Bool {
         didSet {
             UserDefaults.standard.set(pointerFollowsActivation, forKey: Key.pointerFollowsActivation)
-            updatePointerFollower()
+            updateInputTap()
         }
     }
-    /// The pointer setting is on but the app lacks Accessibility access.
-    @Published private(set) var pointerNeedsAccess = false
+    /// The ⌘Tab switch, the pointer setting or an app shortcut needs the input
+    /// tap, and it does not run: the app lacks Accessibility access.
+    @Published private(set) var inputNeedsAccess = false
 
     /// How long a switch slides, in milliseconds; 0 switches at once. For the
     /// shortcuts and swipes.
@@ -151,14 +156,19 @@ final class AppModel: ObservableObject {
     private var accessTimer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var refreshTimer: Timer?
-    /// The app SpaceJumper switched to after its activation. It is activated
-    /// again if WindowServer makes another app frontmost during that switch.
-    private var followedApp: NSRunningApplication?
+    /// The app SpaceJumper switched to after its activation, with the user's
+    /// input count then. It is activated again, once, if WindowServer makes
+    /// another app frontmost during that switch before the user's next input.
+    private var followedApp: (app: NSRunningApplication, input: UInt64)?
+    /// The user's input, for the ⌘Tab switch, the pointer and the app
+    /// shortcuts' re-activation; runs while one of them is in use and
+    /// Accessibility access is granted.
+    private let inputTap = InputTap()
     /// Tells activations that come with a Space change from the user's.
     private var spaceChanges = SpaceChangeTracker(current: [])
     /// Runs on its own thread; asks the switcher for WindowServer's current
     /// Spaces from there (`SLSCopyManagedDisplaySpaces`, no state).
-    private lazy var pointerFollower = PointerFollower { [switcher] in
+    private lazy var pointerFollower = PointerFollower(tap: inputTap) { [switcher] in
         Set(switcher?.displays().map(\.current) ?? [])
     }
     /// The app that was active before the latest activation.
@@ -216,7 +226,7 @@ final class AppModel: ObservableObject {
             self.refresh()
         }
         updateGestureTap()
-        updatePointerFollower()
+        updateInputTap()
         refreshMacOSSettings()
         if switcher != nil { menuBarRevealer = MenuBarRevealer() }
         updateMenuBarRevealer()
@@ -229,17 +239,8 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let current = self.windowServerCurrentSpaces()
-                self.spaceChanges.spaceDidChange(to: current, at: Date())
+                self.spaceChanges.spaceDidChange(to: current, input: self.userInput)
                 self.pointerFollower.spaceChanged(to: current)
-                // The followed app belongs to this Space change only; it must
-                // not be activated again during a later one.
-                if let followed = self.followedApp {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + SpaceChangeTracker.grace) {
-                        MainActor.assumeIsolated {
-                            if self.followedApp == followed { self.followedApp = nil }
-                        }
-                    }
-                }
                 self.refresh()
             }
         })
@@ -274,7 +275,7 @@ final class AppModel: ObservableObject {
                 self?.refreshClashes()
                 self?.refreshMacOSSettings()
                 self?.updateMenuBarRevealer()
-                self?.updatePointerFollower()
+                self?.updateInputTap()
             }
         }
     }
@@ -295,17 +296,21 @@ final class AppModel: ObservableObject {
         frontApp = app
         guard let app, app.processIdentifier != getpid(), let switcher else { return }
         let name = app.localizedName ?? "pid \(app.processIdentifier)"
+        let input = userInput
         // WindowServer brings an app of the new Space to the front when the
         // Space changes (see SpaceChangeTracker). Following it could switch
         // away from the Space just reached; after a switch on activation it
         // would also take the focus from the app the user chose.
-        if spaceChanges.isChanging(current: windowServerCurrentSpaces(), at: Date()) {
-            if let followed = followedApp, followed != app {
-                log.info("activate \(name, privacy: .public) during the Space change; activating \(followed.localizedName ?? "?", privacy: .public) again")
+        if spaceChanges.isChanging(current: windowServerCurrentSpaces(), input: input) {
+            if let followed = followedApp, followed.app != app, input == followed.input {
+                log.info("activate \(name, privacy: .public) during the Space change; activating \(followed.app.localizedName ?? "?", privacy: .public) again")
                 followedApp = nil
-                followed.activate()
+                followed.app.activate()
             } else {
-                if followedApp != app {
+                if followedApp?.app == app {
+                    // WindowServer activated the chosen app itself.
+                    followedApp = nil
+                } else {
                     log.info("activate \(name, privacy: .public) during the Space change; not followed")
                 }
                 pointerFollower.appActivated(app, spaces: windowServerCurrentSpaces())
@@ -326,7 +331,7 @@ final class AppModel: ObservableObject {
             return
         }
         refreshMacOSSettings()
-        if switchesOnActivationEffectively {
+        if switchesOnActivationEffectively, input != nil {
             if app.isHidden {
                 log.info("activate \(name, privacy: .public): hidden, left to the Dock")
             } else {
@@ -336,15 +341,28 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Runs `pointerFollower` while its setting is on and Accessibility
-    /// access is granted; called again every 5 s until access is granted.
-    private func updatePointerFollower() {
-        guard pointerFollowsActivation else {
+    /// The user's input count, or nil while the input tap does not run.
+    private var userInput: UInt64? {
+        inputTap.isRunning ? inputTap.inputCount : nil
+    }
+
+    /// Runs the input tap while the ⌘Tab switch or the pointer setting is on,
+    /// or an app shortcut exists, and Accessibility access is granted; and the
+    /// pointer follower while its setting is on. Called again every 5 s until
+    /// access is granted.
+    private func updateInputTap() {
+        guard switchesOnActivation || pointerFollowsActivation || !appShortcuts.isEmpty else {
             pointerFollower.stop()
-            pointerNeedsAccess = false
+            inputTap.stop()
+            inputNeedsAccess = false
             return
         }
-        pointerNeedsAccess = !pointerFollower.start()
+        inputNeedsAccess = !(AXIsProcessTrusted() && inputTap.start())
+        if pointerFollowsActivation, !inputNeedsAccess {
+            pointerFollower.start()
+        } else {
+            pointerFollower.stop()
+        }
     }
 
     /// An app shortcut: switches to the Space of the app's frontmost window,
@@ -402,7 +420,7 @@ final class AppModel: ObservableObject {
 
     private func follow(_ app: NSRunningApplication, _ switcher: SpaceSwitcher) {
         guard switcher.followActivation(ofProcess: app.processIdentifier) != nil else { return }
-        followedApp = app
+        if let input = userInput { followedApp = (app, input) }
         refresh()
     }
 
@@ -421,6 +439,7 @@ final class AppModel: ObservableObject {
     /// What the menu shows to point to the Settings window, if anything.
     var attentionMessage: String? {
         if swipesNeedAccess { return "Swipes need Accessibility access; see Settings." }
+        if switchesOnActivation, inputNeedsAccess { return "⌘Tab needs Accessibility access; see Settings." }
         if !clashes.isEmpty { return "Some shortcuts conflict; see Settings." }
         if macOSSettings.switchOnActivateNeeded(spaceJumperSwitches: switchesOnActivation) == false {
             return "⌘Tab needs a macOS option turned off; see Settings."

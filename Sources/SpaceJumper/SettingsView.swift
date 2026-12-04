@@ -167,6 +167,13 @@ private struct AppsPane: View {
                         Text(prefix.symbols).tag(prefix)
                     }
                 }
+                if model.inputNeedsAccess, !model.appShortcuts.isEmpty {
+                    Label("Without Accessibility access, another app can keep the focus after a shortcut switches Spaces: WindowServer brings an app of the new Space forward, and SpaceJumper cannot tell it apart from your choice.", systemImage: "exclamationmark.triangle")
+                    HStack {
+                        Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
+                        Button("Ask Again") { model.requestAccessibilityPermission() }
+                    }
+                }
             }
             Section {
                 ForEach(model.appShortcuts) { shortcut in
@@ -412,14 +419,14 @@ private struct MacOSPane: View {
             Section {
                 Toggle(isOn: $model.switchesOnActivation) {
                     Text("Switch instantly with ⌘Tab")
-                    Text("When ⌘Tab or the Dock activates an app with no window on this Space, SpaceJumper switches to a Space where it has one. macOS's option below has to be off.")
+                    Text("When ⌘Tab or the Dock activates an app with no window on this Space, SpaceJumper switches to a Space where it has one. macOS's option below has to be off. Needs Accessibility access.")
                 }
                 Toggle(isOn: $model.pointerFollowsActivation) {
                     Text("Move the pointer to the app you switch to")
                     Text("When a window gets the keyboard focus, the pointer moves to its centre, unless your last click was on that app. Needs Accessibility access.")
                 }
-                if model.pointerNeedsAccess {
-                    Label("SpaceJumper needs Accessibility access to follow the focus.", systemImage: "exclamationmark.triangle")
+                if model.inputNeedsAccess, model.switchesOnActivation || model.pointerFollowsActivation {
+                    Label("SpaceJumper needs Accessibility access to see your key presses and clicks.", systemImage: "exclamationmark.triangle")
                     HStack {
                         Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
                         Button("Ask Again") { model.requestAccessibilityPermission() }

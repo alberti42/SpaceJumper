@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Settings → macOS → Mission Control: "Move the pointer to the app you switch to" (off by default). When a window gets the keyboard focus, the pointer moves to its centre, unless your last click was on that app. When you quit or hide the active app, the pointer stays. Needs Accessibility access.
 
+### Changed
+
+- "Switch instantly with ⌘Tab" needs Accessibility access. On every Space change macOS makes an app of the new Space active; SpaceJumper took an activation up to 0.1 s after macOS announced the change for macOS's and did not follow it, and a later one for yours. It now decides by whether you pressed a key or clicked since the change, which an event tap sees, and a slow Mac can no longer make it switch back to the Space it came from.
+- App shortcuts bring the app forward again, once, when macOS gives the focus to another app during the switch, until you press a key or click; before, for 0.1 s after macOS announced the change. This needs Accessibility access too.
+
 ## [0.8.0] - 2026-11-14
 
 ### Changed

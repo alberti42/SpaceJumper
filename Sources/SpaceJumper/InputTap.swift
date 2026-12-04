@@ -2,40 +2,65 @@ import AppKit
 import CoreGraphics
 import SpaceJumperCore
 
-/// Records the user's input for `PointerFollower` before the apps receive
-/// it: mouse-downs (with their position), left mouse-ups and key events. The
-/// tap is active (not listen-only), so WindowServer passes an event on only
-/// after the callback returns: a click is always recorded before the focus
-/// change it causes, and ⌘ before the activation of ⌘Tab. The callback only
-/// appends the event to a list; the follower takes the list on its own
-/// thread. The tap runs on a thread of its own, so a busy follower does not
-/// hold input. Of a key event it keeps only whether a key or modifier went
-/// down. Needs Accessibility.
+/// Watches the user's input before the apps receive it: mouse-downs (with
+/// their position), left mouse-ups, key presses and modifier keys going
+/// down. The tap is active (not listen-only), so WindowServer passes an event
+/// on only after the callback returns: a click is always counted before the
+/// focus change it causes, and ⌘ before the activation of ⌘Tab. The callback
+/// only counts the event and, while a listener is set, appends it to a list;
+/// it returns at once. The tap runs on a thread of its own, so a busy main
+/// thread or pointer follower does not hold input. Of a key event it keeps
+/// only that a key or modifier went down; releasing a modifier is not
+/// input. Needs Accessibility.
+///
+/// Users: `AppModel` compares `inputCount` before and after a Space change
+/// (⌘Tab switch); `PointerFollower` takes the events in order.
 final class InputTap {
     enum Event {
         case mouseDown(CGPoint)
         case leftMouseUp
-        /// A key went down (`isKeyDown`) or the modifier keys changed.
-        case key(isKeyDown: Bool, modifiers: CGEventFlags)
+        /// A key, or a modifier key, went down.
+        case keyPress
     }
 
-    /// The modifier keys `Event.key` reports.
-    static let modifierMask: CGEventFlags = [.maskAlphaShift, .maskShift, .maskControl, .maskAlternate,
-                                             .maskCommand, .maskSecondaryFn]
+    /// The modifier keys whose going down counts as a key press.
+    private static let modifierMask: CGEventFlags = [.maskAlphaShift, .maskShift, .maskControl, .maskAlternate,
+                                                     .maskCommand, .maskSecondaryFn]
 
     private let lock = NSLock()
     private var pending: [Event] = []
+    private var count: UInt64 = 0
+    private var listener: (() -> Void)?
     private var tap: CFMachPort?
     private var runLoop: CFRunLoop?
-    private let onInput: () -> Void
+    /// The modifier keys held; only the tap's thread uses it.
+    private var modifiers: CGEventFlags = []
 
-    /// `onInput` runs on the tap's thread after each event and must return
-    /// at once.
-    init(onInput: @escaping () -> Void) {
-        self.onInput = onInput
+    /// How many times a mouse button, a key or a modifier key went down
+    /// since the tap started.
+    var inputCount: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 
-    /// The events recorded since the last call, oldest first.
+    var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return tap != nil
+    }
+
+    /// While a listener is set, the tap keeps the events for `takePending`
+    /// and calls the listener on its thread after each one; it must return
+    /// at once. Setting nil drops the kept events.
+    func setListener(_ listener: (() -> Void)?) {
+        lock.lock()
+        self.listener = listener
+        if listener == nil { pending.removeAll() }
+        lock.unlock()
+    }
+
+    /// The events kept since the last call, oldest first.
     func takePending() -> [Event] {
         lock.lock()
         defer { lock.unlock() }
@@ -95,13 +120,14 @@ final class InputTap {
         self.runLoop = nil
         pending.removeAll()
         lock.unlock()
+        modifiers = []
         guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
         CFMachPortInvalidate(tap)
         if let runLoop { CFRunLoopStop(runLoop) }
     }
 
-    /// On the tap's thread: stores the event and returns at once.
+    /// On the tap's thread: counts and keeps the event, and returns at once.
     private func handle(type: CGEventType, event: CGEvent) {
         let recorded: Event
         switch type {
@@ -114,13 +140,22 @@ final class InputTap {
             return
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: recorded = .mouseDown(event.location)
         case .leftMouseUp: recorded = .leftMouseUp
-        case .keyDown: recorded = .key(isKeyDown: true, modifiers: [])
-        case .flagsChanged: recorded = .key(isKeyDown: false, modifiers: event.flags.intersection(Self.modifierMask))
+        case .keyDown: recorded = .keyPress
+        case .flagsChanged:
+            // ⌘Tab shows up as ⌘ going down. Releasing ⌃ after ⌃→ comes after
+            // the Space change and is no new input.
+            let new = event.flags.intersection(Self.modifierMask)
+            let pressed = !modifiers.isSuperset(of: new)
+            modifiers = new
+            guard pressed else { return }
+            recorded = .keyPress
         default: return
         }
         lock.lock()
-        pending.append(recorded)
+        if case .leftMouseUp = recorded {} else { count += 1 }
+        let listener = self.listener
+        if listener != nil { pending.append(recorded) }
         lock.unlock()
-        onInput()
+        listener?()
     }
 }

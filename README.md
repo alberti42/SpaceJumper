@@ -67,14 +67,17 @@ you set it.
   keys chosen there (⌃⌘ by default, set apart from the Space shortcuts') and
   that letter (⌃⌘M for MailMate, for example) switch to the Space
   with the app's frontmost window, full-screen or not, and bring the app
-  forward. An app that is not open is opened.
+  forward. An app that is not open is opened. With Accessibility access,
+  SpaceJumper brings the app forward again if macOS gives the focus to
+  another app during the switch.
 - **Trackpad swipes** between Spaces switch instantly too (on by default; can be
   switched off in Settings). This needs Accessibility access; see
   [Permissions and privacy](#permissions-and-privacy).
 - **⌘Tab** (off by default): when ⌘Tab or the Dock activates an app with no
   window on the current Space, SpaceJumper switches to the Space of its
   frontmost window, instantly or with your slide. Turn it on in Settings →
-  macOS, and turn off macOS's own option below it, which would slide.
+  macOS, and turn off macOS's own option below it, which would slide. It
+  needs Accessibility access.
 - **Pointer follows the focus** (off by default): when a window gets the
   keyboard focus (⌘Tab, ⌘\`, an app shortcut, a click in the Dock or Mission
   Control), the pointer moves to its centre. If your last click was on that
@@ -187,7 +190,12 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
   watches which window has the keyboard focus, asks which app is under a
   click, and notes that a key was pressed, not which one. An event tap sees
   clicks and key presses before the apps do and passes them on unchanged.
-- The switch on ⌘Tab needs no permission. SpaceJumper reads the window list
+- The switch on ⌘Tab needs Accessibility access for the same event tap: on
+  every Space change macOS makes an app of the new Space active, and
+  SpaceJumper tells that apart from your choice by whether you pressed a key
+  or clicked since the change. App shortcuts use it too, to bring the app
+  forward again when macOS gives the focus to another app during the switch.
+  SpaceJumper reads the window list
   for window numbers and owners only (not titles or contents, which would
   need Screen Recording access) and asks WindowServer which Space each window
   is on. The switches for macOS settings in Settings → macOS change the
@@ -353,6 +361,16 @@ it is shown (window attributes from SkyLight's window iterator), and switches
 to the Space of the frontmost shown window. A minimized window is not shown,
 so an app whose windows are all minimized leaves the Space as it is, as macOS
 does without SpaceJumper.
+
+On every Space change, whoever starts it, WindowServer also makes an app of
+the new Space active, sometimes one with no window there, such as Finder.
+SpaceJumper must not follow that activation, or it would switch away from the
+Space just reached. An activation counts as WindowServer's while WindowServer
+already reports the new Space and macOS has not yet announced the change, and
+after the announcement until you press a key or click. The event tap that
+sees your key presses and clicks needs Accessibility access. When
+SpaceJumper's own switch makes WindowServer activate another app, SpaceJumper
+activates the app you chose again, once.
 
 SpaceJumper does not handle ⌘Tab to a hidden app (⌘H) on another Space, by
 design: macOS switches there with its own slide.

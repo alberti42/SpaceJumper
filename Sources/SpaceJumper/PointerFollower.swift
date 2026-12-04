@@ -7,7 +7,8 @@ import SpaceJumperCore
 /// unless `PointerFollowRule` says otherwise. Focus changes come from an
 /// Accessibility observer per app (`kAXFocusedWindowChangedNotification`)
 /// and from app activations (`appActivated`), whose focused window may not
-/// have changed. Input comes from `InputTap`. Needs Accessibility access.
+/// have changed. Input comes from `InputTap`, which `AppModel` starts. Needs
+/// Accessibility access.
 ///
 /// The follower runs on a thread of its own. Accessibility calls wait for the
 /// app they ask; an app that hangs then delays only the pointer, not the menu
@@ -20,9 +21,8 @@ final class PointerFollower {
     private var workspaceObservers: [NSObjectProtocol] = []
     private(set) var isRunning = false
     private var thread: FollowerThread?
-    private lazy var tap = InputTap { [weak self] in
-        self?.thread?.perform { self?.takeInput() }
-    }
+    /// Shared with `AppModel`, which starts it.
+    private let tap: InputTap
 
     // The follower's thread.
     private var rule = PointerFollowRule()
@@ -32,8 +32,6 @@ final class PointerFollower {
     /// The running app whose Dock item the last mouse-down hit; handled at
     /// the mouse-up, when the Dock acts.
     private var dockItemChoice: pid_t?
-    /// The modifier keys held at the last key event.
-    private var modifiers: CGEventFlags = []
     /// The frontmost app, as the activations report it.
     private var frontPID: pid_t?
     /// The current Spaces as of the last `activeSpaceDidChange`.
@@ -44,19 +42,22 @@ final class PointerFollower {
     /// follower's thread.
     private let currentSpaces: () -> Set<UInt64>
 
-    init(currentSpaces: @escaping () -> Set<UInt64>) {
+    init(tap: InputTap, currentSpaces: @escaping () -> Set<UInt64>) {
+        self.tap = tap
         self.currentSpaces = currentSpaces
     }
 
     // MARK: Main thread
 
-    /// Starts when Accessibility access is granted; returns whether it runs.
+    /// Starts when the input tap runs (Accessibility access); returns
+    /// whether it runs.
     @discardableResult
     func start() -> Bool {
         if isRunning { return true }
-        guard AXIsProcessTrusted() else { return false }
+        guard AXIsProcessTrusted(), tap.isRunning else { return false }
         if thread == nil { thread = FollowerThread() }
-        guard tap.start() else { return false }
+        let thread = thread
+        tap.setListener { [weak self] in thread?.perform { self?.takeInput() } }
         isRunning = true
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers.append(center.addObserver(
@@ -91,7 +92,7 @@ final class PointerFollower {
     func stop() {
         guard isRunning else { return }
         isRunning = false
-        tap.stop()
+        tap.setListener(nil)
         workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         workspaceObservers.removeAll()
         thread?.perform { [self] in
@@ -102,7 +103,6 @@ final class PointerFollower {
             }
             dockObserver = nil
             dockItemChoice = nil
-            modifiers = []
             rule = PointerFollowRule()
         }
     }
@@ -171,13 +171,7 @@ final class PointerFollower {
             switch event {
             case .mouseDown(let point): recordClick(at: point)
             case .leftMouseUp: mouseUp()
-            case .key(let isKeyDown, let new):
-                // Modifier keys count when they go down: ⌘Tab shows up as ⌘
-                // going down. Releasing ⌃ after ⌃→ comes after the Space
-                // change and must not count as a new input.
-                let pressed = isKeyDown || !modifiers.isSuperset(of: new)
-                if !isKeyDown { modifiers = new }
-                if pressed { rule.record(.key) }
+            case .keyPress: rule.record(.key)
             }
         }
     }

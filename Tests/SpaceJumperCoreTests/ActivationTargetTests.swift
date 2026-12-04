@@ -62,38 +62,49 @@ private func target(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> U
 }
 
 @Suite struct SpaceChangeTrackerTests {
-    private let start = Date(timeIntervalSinceReferenceDate: 0)
-
     @Test func stillWhenWindowServerMatchesTheAnnouncement() {
         let tracker = SpaceChangeTracker(current: [4])
-        #expect(!tracker.isChanging(current: [4], at: start))
+        #expect(!tracker.isChanging(current: [4], input: 3))
     }
 
     /// WindowServer has made another Space current, and macOS has not
     /// announced it yet: the activation belongs to the change.
     @Test func changingBeforeTheAnnouncement() {
         let tracker = SpaceChangeTracker(current: [4])
-        #expect(tracker.isChanging(current: [1], at: start))
+        #expect(tracker.isChanging(current: [1], input: 3))
+        #expect(tracker.isChanging(current: [1], input: nil))
     }
 
-    @Test func changingForTheGracePeriodAfterTheAnnouncement() {
+    /// After the announcement, until the user presses a key or clicks: an
+    /// activation 20 ms or 1 s later is WindowServer's.
+    @Test func changingUntilTheNextInput() {
         var tracker = SpaceChangeTracker(current: [4])
-        tracker.spaceDidChange(to: [1], at: start)
-        #expect(tracker.isChanging(current: [1], at: start.addingTimeInterval(0.05)))
-        #expect(!tracker.isChanging(current: [1], at: start.addingTimeInterval(SpaceChangeTracker.grace)))
+        tracker.spaceDidChange(to: [1], input: 3)
+        #expect(tracker.isChanging(current: [1], input: 3))
+        #expect(!tracker.isChanging(current: [1], input: 4))
     }
 
-    @Test func resynchronizingHasNoGracePeriod() {
+    /// Without the input tap only WindowServer's Spaces count.
+    @Test func withoutInputOnlyTheSpacesCount() {
         var tracker = SpaceChangeTracker(current: [4])
-        tracker.resynchronize([1])
-        #expect(!tracker.isChanging(current: [1], at: start))
+        tracker.spaceDidChange(to: [1], input: nil)
+        #expect(!tracker.isChanging(current: [1], input: nil))
+        #expect(!tracker.isChanging(current: [1], input: 5))
+    }
+
+    @Test func resynchronizingKeepsTheInput() {
+        var tracker = SpaceChangeTracker(current: [4])
+        tracker.spaceDidChange(to: [1], input: 3)
+        tracker.resynchronize([2])
+        #expect(tracker.isChanging(current: [2], input: 3))
+        #expect(!tracker.isChanging(current: [2], input: 4))
     }
 
     /// With several displays, a change on either counts.
     @Test func everyDisplayCounts() {
         let tracker = SpaceChangeTracker(current: [4, 10])
-        #expect(tracker.isChanging(current: [4, 11], at: start))
-        #expect(!tracker.isChanging(current: [10, 4], at: start))
+        #expect(tracker.isChanging(current: [4, 11], input: nil))
+        #expect(!tracker.isChanging(current: [10, 4], input: nil))
     }
 }
 

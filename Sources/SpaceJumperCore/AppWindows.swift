@@ -81,39 +81,42 @@ public enum ActivationTarget {
 /// can be told apart from the user's: making a Space current also makes
 /// WindowServer bring an app of the new Space to the front (macOS 27.0.1),
 /// often one with no window there, such as Finder. That activation arrived
-/// 6–14 ms before `activeSpaceDidChangeNotification`, whatever started the
-/// change (SpaceJumper, the Dock, Mission Control).
+/// 6–14 ms before `activeSpaceDidChangeNotification` in some runs and 19–22
+/// ms after it in others, whatever started the change (SpaceJumper, the
+/// Dock, Mission Control). After the announcement, an activation belongs to
+/// the change until the user presses a key or clicks: `input` is the count
+/// of `InputTap` (keys, modifier keys and mouse buttons going down). Until
+/// 2026-12-04 a time window of 0.1 s after the announcement.
 public struct SpaceChangeTracker: Sendable {
-    /// How long after the announcement an activation still counts as part of
-    /// the change, in case it arrives late.
-    public static let grace: TimeInterval = 0.1
-
     /// The current Spaces of all displays as of the last announcement.
     public private(set) var announced: Set<UInt64>
-    private var announcedAt: Date?
+    /// The user's input count at the last announcement.
+    private var inputAtAnnouncement: UInt64?
 
     public init(current: Set<UInt64>) {
         announced = current
     }
 
-    /// Records `activeSpaceDidChangeNotification`.
-    public mutating func spaceDidChange(to current: Set<UInt64>, at time: Date) {
+    /// Records `activeSpaceDidChangeNotification`; `input` is the user's
+    /// input count then, nil without the input tap.
+    public mutating func spaceDidChange(to current: Set<UInt64>, input: UInt64?) {
         announced = current
-        announcedAt = time
+        inputAtAnnouncement = input
     }
 
-    /// Takes WindowServer's current Spaces without a grace period, for a
-    /// periodic check in case an announcement was missed.
+    /// Takes WindowServer's current Spaces, for a periodic check in case an
+    /// announcement was missed.
     public mutating func resynchronize(_ current: Set<UInt64>) {
         announced = current
     }
 
     /// Whether a Space change is in progress: WindowServer reports other
-    /// current Spaces than the last announcement, or the announcement came
-    /// less than `grace` ago.
-    public func isChanging(current: Set<UInt64>, at time: Date) -> Bool {
+    /// current Spaces than the last announcement, or the user has not pressed
+    /// a key or clicked since it. Without the input tap (`input` nil), only
+    /// the first.
+    public func isChanging(current: Set<UInt64>, input: UInt64?) -> Bool {
         if current != announced { return true }
-        guard let announcedAt else { return false }
-        return time.timeIntervalSince(announcedAt) < Self.grace
+        guard let input, let inputAtAnnouncement else { return false }
+        return input == inputAtAnnouncement
     }
 }

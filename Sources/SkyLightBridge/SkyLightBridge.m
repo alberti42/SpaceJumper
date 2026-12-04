@@ -149,6 +149,22 @@ NSString *SLBActiveMenuBarDisplay(void)
     return CFBridgingRelease(sCopyActiveMenuBarDisplayIdentifier(sMainConnectionID()));
 }
 
+NSString *SLBPointerDisplay(void)
+{
+    CGEventRef event = CGEventCreate(NULL);
+    if (!event) return nil;
+    CGPoint pointer = CGEventGetLocation(event);
+    CFRelease(event);
+    CGDirectDisplayID display = 0;
+    uint32_t count = 0;
+    if (CGGetDisplaysWithPoint(pointer, 1, &display, &count) != kCGErrorSuccess || count == 0) return nil;
+    CFUUIDRef uuid = CGDisplayCreateUUIDFromDisplayID(display);
+    if (!uuid) return nil;
+    NSString *identifier = CFBridgingRelease(CFUUIDCreateString(NULL, uuid));
+    CFRelease(uuid);
+    return identifier;
+}
+
 uint64_t SLBActiveSpace(void)
 {
     return sGetActiveSpace(sMainConnectionID());

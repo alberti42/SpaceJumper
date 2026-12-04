@@ -14,6 +14,9 @@ NSArray<NSDictionary *> *_Nullable SLBCopyManagedDisplaySpaces(void);
 /// The identifier of the display that shows the active menu bar.
 NSString *_Nullable SLBActiveMenuBarDisplay(void);
 
+/// The identifier (a UUID) of the display that contains the pointer, or nil.
+NSString *_Nullable SLBPointerDisplay(void);
+
 /// The current Space of the active display, as WindowServer reports it.
 uint64_t SLBActiveSpace(void);
 

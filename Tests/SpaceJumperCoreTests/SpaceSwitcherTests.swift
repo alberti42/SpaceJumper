@@ -15,6 +15,8 @@ private final class FakeServer: SpaceServer {
 
     var displays: [[String: Any]]
     var activeDisplay: String?
+    /// The display under the pointer; nil as if it had none.
+    var pointer: String?
     var shortcuts: [SystemShortcut] = []
     var names: [Int32: String] = [:]
     var appWindows: [Int32: [AppWindow]] = [:]
@@ -30,6 +32,7 @@ private final class FakeServer: SpaceServer {
 
     func managedDisplaySpaces() -> [[String: Any]] { displays }
     func activeMenuBarDisplay() -> String? { activeDisplay }
+    func pointerDisplay() -> String? { pointer }
     func showSpaces(_ spaces: [UInt64]) { calls.append(.show(spaces)) }
     func setCurrentSpace(_ space: UInt64, display: String) { calls.append(.setCurrent(space, display: display)) }
     func hideSpaces(_ spaces: [UInt64]) { calls.append(.hide(spaces)) }
@@ -206,6 +209,30 @@ private func makeAnimatedSwitcher(current: UInt64 = 1) -> (SpaceSwitcher, FakeSe
             display("A", current: 1, spaces: [(1, 0)]),
             display("B", current: 10, spaces: [(10, 0)]),
         ], activeDisplay: "B")
+        #expect(SpaceSwitcher(server: server).activeDisplay()?.identifier == "B")
+    }
+
+    /// Issue #3: the pointer is on display B, the menu bar (keyboard focus)
+    /// on A; the shortcut switches B.
+    @Test func activeDisplayFollowsThePointer() {
+        let server = FakeServer(displays: [
+            display("A", current: 1, spaces: [(1, 0), (2, 0)]),
+            display("B", current: 10, spaces: [(10, 0), (11, 0)]),
+        ], activeDisplay: "A")
+        server.pointer = "B"
+        let switcher = SpaceSwitcher(server: server)
+        #expect(switcher.activeDisplay()?.identifier == "B")
+        #expect(switcher.move(.right) == 11)
+        #expect(server.calls.contains(.setCurrent(11, display: "B")))
+    }
+
+    /// A pointer display that SkyLight does not list falls back to the menu bar.
+    @Test func unknownPointerDisplayFallsBackToTheMenuBar() {
+        let server = FakeServer(displays: [
+            display("A", current: 1, spaces: [(1, 0)]),
+            display("B", current: 10, spaces: [(10, 0)]),
+        ], activeDisplay: "B")
+        server.pointer = "C"
         #expect(SpaceSwitcher(server: server).activeDisplay()?.identifier == "B")
     }
 

@@ -50,10 +50,17 @@ public final class SpaceSwitcher {
         DisplaySpaces.parse(server.managedDisplaySpaces())
     }
 
-    /// The display with the active menu bar. When displays share Spaces,
-    /// SkyLight lists a single display named "Main", which is returned instead.
+    /// The display the shortcuts and swipes act on: the one that contains
+    /// the pointer, as in macOS (issue #3: with the pointer on the second
+    /// display, a shortcut switched the display with the keyboard focus).
+    /// Without a pointer display, the one with the active menu bar. When
+    /// displays share Spaces, SkyLight lists a single display named "Main",
+    /// which matches neither and is returned instead.
     public func activeDisplay() -> DisplaySpaces? {
         let all = displays()
+        if let pointer = server.pointerDisplay(), let display = all.first(where: { $0.identifier == pointer }) {
+            return display
+        }
         let active = server.activeMenuBarDisplay()
         return all.first { $0.identifier == active } ?? all.first
     }

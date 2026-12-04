@@ -9,6 +9,8 @@ public protocol SpaceServer: AnyObject {
     func managedDisplaySpaces() -> [[String: Any]]
     /// The identifier of the display with the active menu bar.
     func activeMenuBarDisplay() -> String?
+    /// The identifier of the display that contains the pointer.
+    func pointerDisplay() -> String?
     func showSpaces(_ spaces: [UInt64])
     func setCurrentSpace(_ space: UInt64, display: String)
     func hideSpaces(_ spaces: [UInt64])
@@ -53,6 +55,10 @@ public final class SkyLightServer: SpaceServer {
 
     public func activeMenuBarDisplay() -> String? {
         SLBActiveMenuBarDisplay()
+    }
+
+    public func pointerDisplay() -> String? {
+        SLBPointerDisplay()
     }
 
     public func showSpaces(_ spaces: [UInt64]) {

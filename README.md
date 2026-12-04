@@ -124,7 +124,7 @@ you set it.
   makes it appear as soon as the pointer reaches the edge), and how long it
   slides. Restore Defaults removes these settings. See
   [The hidden Dock](#the-hidden-dock).
-- **Several displays**: the shortcuts act on the display with the active menu bar.
+- **Several displays**: the shortcuts and swipes act on the display under the pointer, as in macOS.
 - **Open at login**, through a login helper registered with macOS.
 - **Updates** through [Sparkle](https://sparkle-project.org): SpaceJumper
   checks for a new version once a week, or when you choose Check for Updates in

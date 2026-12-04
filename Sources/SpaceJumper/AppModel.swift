@@ -157,9 +157,12 @@ final class AppModel: ObservableObject {
     /// An activated app whose window was not on screen yet, the pointer
     /// position at the activation, and until when the pointer may still move.
     private var pointerPending: (app: NSRunningApplication, pointer: CGPoint, until: Date)?
+    /// Tries the pending move every 0.1 s.
+    private var pointerTimer: Timer?
     private var mouseDownMonitor: Any?
-    /// The last mouse-down in another app (see `updateMouseDownMonitor`).
-    private var lastMouseDown: Date?
+    /// The last mouse-down in another app and whether it was on a window of
+    /// the Dock (see `updateMouseDownMonitor`).
+    private var lastMouseDown: (time: Date, onDock: Bool)?
     /// The app that was active before the latest activation.
     private var frontApp = NSWorkspace.shared.frontmostApplication
     /// The pending restart of the Dock after its preferences changed.
@@ -330,48 +333,57 @@ final class AppModel: ObservableObject {
 
     /// With `pointerFollowsActivation`, moves the pointer to the centre of the
     /// front window of `app`, which was just activated (see `PointerTarget`).
-    /// Not after a click: a click on a window, the desktop or the Dock
-    /// activates an app too, and the pointer stays where the user put it.
+    /// Not after a click on a window or the desktop, which activates an app
+    /// too: the pointer stays where the user put it. A click in the Dock, in
+    /// Mission Control or App Exposé (windows of the Dock) chooses an app, as
+    /// ⌘Tab does, and moves the pointer.
     /// When the app has no window on screen yet (macOS slides to its Space;
-    /// the app opens a window), the move is tried again when the Space changes
-    /// and after `pointerRetryDelays`, until the user moves the pointer.
+    /// the app is launched), the move is tried again every 0.1 s and when the
+    /// Space changes, for up to `pointerWait`, until the user moves the pointer.
     private func movePointer(to app: NSRunningApplication) {
+        pointerTimer?.invalidate()
+        pointerTimer = nil
         pointerPending = nil
         guard pointerFollowsActivation, let pointer = Self.pointerLocation() else { return }
-        if mouseClickedRecently() {
+        if activatedByClick() {
             log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated after a click")
             return
         }
-        pointerPending = (app, pointer, Date().addingTimeInterval(Self.pointerRetryDelays.last ?? 0))
+        pointerPending = (app, pointer, Date().addingTimeInterval(Self.pointerWait))
         retryPointerMove()
         guard pointerPending != nil else { return }
-        for delay in Self.pointerRetryDelays {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                MainActor.assumeIsolated { self?.retryPointerMove() }
-            }
+        pointerTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.retryPointerMove() }
         }
     }
 
-    /// When the move is tried again; the last one ends it. macOS's slide to
-    /// another Space takes about 0.5 s.
-    private static let pointerRetryDelays: [TimeInterval] = [0.2, 0.5, 1.0]
+    /// How long the move waits for a window of the activated app: macOS's
+    /// slide to another Space takes about 0.5 s, launching an app from the
+    /// Dock longer.
+    private static let pointerWait: TimeInterval = 3
+    /// How far the user may move the pointer while the move waits.
+    private static let pointerTolerance: CGFloat = 5
 
     private func retryPointerMove() {
         guard let pending = pointerPending, let switcher else { return }
         let name = pending.app.localizedName ?? "?"
-        guard Date() <= pending.until, NSWorkspace.shared.frontmostApplication == pending.app,
-              let pointer = Self.pointerLocation(), pointer == pending.pointer
-        else {
-            log.info("pointer stays: \(name, privacy: .public) no longer frontmost, pointer moved, or no window in time")
-            pointerPending = nil
-            return
+        let stop = { (reason: String) in
+            log.info("pointer stays: \(name, privacy: .public) \(reason, privacy: .public)")
+            self.pointerPending = nil
+            self.pointerTimer?.invalidate()
+            self.pointerTimer = nil
         }
+        guard NSWorkspace.shared.frontmostApplication == pending.app else { return stop("is no longer frontmost") }
+        guard let pointer = Self.pointerLocation(),
+              hypot(pointer.x - pending.pointer.x, pointer.y - pending.pointer.y) <= Self.pointerTolerance
+        else { return stop("waited, and the pointer was moved") }
         switch switcher.pointerTarget(ofProcess: pending.app.processIdentifier) {
         case .noWindow:
-            log.info("pointer waits: \(name, privacy: .public) has no window on screen")
-            return
+            if Date() > pending.until { return stop("showed no window within \(Int(Self.pointerWait)) s") }
         case .move(let point):
             pointerPending = nil
+            pointerTimer?.invalidate()
+            pointerTimer = nil
             log.info("pointer to \(name, privacy: .public) at \(Int(point.x)), \(Int(point.y))")
             CGWarpMouseCursorPosition(point)
             // Without this, mouse movement is ignored for a moment after the warp.
@@ -384,13 +396,35 @@ final class AppModel: ObservableObject {
         CGEvent(source: nil)?.location
     }
 
-    /// Whether the activation came from a click: a mouse button is down, or
-    /// went down less than 0.5 s ago. `CGEventSource.secondsSinceLastEventType`
+    /// Whether the activation came from a click outside the Dock: a mouse
+    /// button went down less than 0.5 s ago, not on a window of the Dock, or
+    /// a button is down and no mouse-down was recorded. The activation came
+    /// 10–15 ms after the mouse-down. `CGEventSource.secondsSinceLastEventType`
     /// cannot tell: its times lag by up to about 1.5 s (macOS 27; a click
     /// whose button was still down reported its mouse-down 1.4 s ago).
-    private func mouseClickedRecently() -> Bool {
-        NSEvent.pressedMouseButtons != 0
-            || lastMouseDown.map { Date().timeIntervalSince($0) < 0.5 } ?? false
+    private func activatedByClick() -> Bool {
+        if let down = lastMouseDown, Date().timeIntervalSince(down.time) < 0.5 { return !down.onDock }
+        return NSEvent.pressedMouseButtons != 0
+    }
+
+    /// Whether `point` is on a window of the Dock: its bar, Mission Control or
+    /// App Exposé. Looked up at the mouse-down, because Mission Control
+    /// closes before the activation arrives.
+    private static func isOnDock(_ point: CGPoint) -> Bool {
+        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+        else { return false }
+        let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let windows = info.compactMap { window -> ScreenWindow? in
+            guard let pid = window[kCGWindowOwnerPID as String] as? Int32,
+                  let layer = window[kCGWindowLayer as String] as? Int,
+                  let bounds = (window[kCGWindowBounds as String] as? NSDictionary)
+                      .flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) })
+            else { return nil }
+            return ScreenWindow(pid: pid, layer: layer, frame: bounds,
+                                alpha: (window[kCGWindowAlpha as String] as? Double) ?? 1)
+        }
+        return ScreenWindow.owner(at: point, in: windows) == dock.processIdentifier
     }
 
     /// Records mouse-downs in other apps while `pointerFollowsActivation` is
@@ -399,8 +433,11 @@ final class AppModel: ObservableObject {
         if pointerFollowsActivation, mouseDownMonitor == nil {
             mouseDownMonitor = NSEvent.addGlobalMonitorForEvents(
                 matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.lastMouseDown = Date() }
+            ) { [weak self] event in
+                let point = event.cgEvent?.location ?? Self.pointerLocation() ?? .zero
+                let onDock = Self.isOnDock(point)
+                log.debug("mouse-down at \(Int(point.x)), \(Int(point.y)), on the Dock: \(onDock)")
+                MainActor.assumeIsolated { self?.lastMouseDown = (Date(), onDock) }
             }
         } else if !pointerFollowsActivation, let monitor = mouseDownMonitor {
             NSEvent.removeMonitor(monitor)

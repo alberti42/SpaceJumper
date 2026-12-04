@@ -144,3 +144,23 @@ private func target(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> U
         #expect(find([]) == .noWindow)
     }
 }
+
+@Suite struct ScreenWindowTests {
+    private let dockBar = ScreenWindow(pid: 90, layer: 20, frame: CGRect(x: 0, y: 1340, width: 2560, height: 100))
+    private let editor = ScreenWindow(pid: 7, layer: 0, frame: CGRect(x: 0, y: 0, width: 1200, height: 1400))
+
+    @Test func theFrontmostWindowAtThePointTakesTheClick() {
+        #expect(ScreenWindow.owner(at: CGPoint(x: 100, y: 1400), in: [dockBar, editor]) == 90)
+        #expect(ScreenWindow.owner(at: CGPoint(x: 100, y: 100), in: [dockBar, editor]) == 7)
+    }
+
+    /// A transparent overlay does not take the click.
+    @Test func skipsInvisibleWindows() {
+        let overlay = ScreenWindow(pid: 3, layer: 25, frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), alpha: 0)
+        #expect(ScreenWindow.owner(at: CGPoint(x: 100, y: 1400), in: [overlay, dockBar, editor]) == 90)
+    }
+
+    @Test func noWindowAtThePoint() {
+        #expect(ScreenWindow.owner(at: CGPoint(x: 2000, y: 100), in: [dockBar, editor]) == nil)
+    }
+}

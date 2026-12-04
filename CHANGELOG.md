@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Settings → macOS → Mission Control: "Move the pointer to the app you switch to" (off by default). When ⌘Tab or an app shortcut activates an app, the pointer moves to the centre of its front window. When you click to activate an app, the pointer stays where it is.
+- Settings → macOS → Mission Control: "Move the pointer to the app you switch to" (off by default). When ⌘Tab, an app shortcut, or a click in the Dock or Mission Control activates an app, the pointer moves to the centre of its front window. A click in a window or on the desktop leaves the pointer where it is.
 
 ## [0.8.0] - 2026-11-14
 

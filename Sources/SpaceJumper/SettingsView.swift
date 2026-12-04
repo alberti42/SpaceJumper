@@ -416,7 +416,7 @@ private struct MacOSPane: View {
                 }
                 Toggle(isOn: $model.pointerFollowsActivation) {
                     Text("Move the pointer to the app you switch to")
-                    Text("When ⌘Tab or an app shortcut activates an app, the pointer moves to the centre of its front window. When you click to activate an app, the pointer stays where it is.")
+                    Text("When ⌘Tab, an app shortcut, or a click in the Dock or Mission Control activates an app, the pointer moves to the centre of its front window. A click in a window or on the desktop leaves the pointer where it is.")
                 }
                 MacOSSettingRow(
                     title: "When switching to an application, switch to a Space with open windows for the application",

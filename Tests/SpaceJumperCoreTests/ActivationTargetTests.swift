@@ -109,42 +109,6 @@ private func target(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> U
     #expect(!AppWindow.countsLayer(-1))
 }
 
-@Suite struct PointerTargetTests {
-    private let left = CGRect(x: 0, y: 0, width: 800, height: 600)
-    private let right = CGRect(x: 1000, y: 100, width: 400, height: 200)
-
-    private func find(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> PointerTarget {
-        PointerTarget.find(windows: windows, currentSpaces: current)
-    }
-
-    @Test func movesToTheCentreOfTheFrontWindow() {
-        #expect(find([AppWindow(id: 1, spaces: [1], isShown: true, frame: right),
-                      AppWindow(id: 2, spaces: [1], isShown: true, frame: left)])
-                == .move(CGPoint(x: 1200, y: 200)))
-    }
-
-    /// Windows on another display's current Space count.
-    @Test func countsWindowsOnEveryDisplay() {
-        #expect(find([AppWindow(id: 1, spaces: [10], isShown: true, frame: right)])
-                == .move(CGPoint(x: 1200, y: 200)))
-    }
-
-    /// A window on a Space that is not current, minimized or without bounds
-    /// is not a target; the front window among the rest is.
-    @Test func skipsWindowsThatAreNotOnScreen() {
-        #expect(find([AppWindow(id: 1, spaces: [475], isShown: true, frame: left),
-                      AppWindow(id: 2, spaces: [1], isShown: false, frame: left),
-                      AppWindow(id: 3, spaces: [1], isShown: true, frame: .zero),
-                      AppWindow(id: 4, spaces: [1], isShown: true, frame: right)])
-                == .move(CGPoint(x: 1200, y: 200)))
-    }
-
-    @Test func noWindowOnACurrentSpace() {
-        #expect(find([AppWindow(id: 1, spaces: [475], isShown: true, frame: left)]) == .noWindow)
-        #expect(find([]) == .noWindow)
-    }
-}
-
 @Suite struct ScreenWindowTests {
     private let dockBar = ScreenWindow(pid: 90, layer: 20, frame: CGRect(x: 0, y: 1340, width: 2560, height: 100))
     private let editor = ScreenWindow(pid: 7, layer: 0, frame: CGRect(x: 0, y: 0, width: 1200, height: 1400))

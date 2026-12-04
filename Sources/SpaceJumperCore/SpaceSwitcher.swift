@@ -104,14 +104,6 @@ public final class SpaceSwitcher {
         return target.space
     }
 
-    /// Where to move the pointer for process `pid`, which was just activated
-    /// (see `PointerTarget.find`). A switch still in progress counts: after
-    /// `followActivation` the new Space is current.
-    public func pointerTarget(ofProcess pid: Int32) -> PointerTarget {
-        PointerTarget.find(windows: server.windows(ofProcess: pid),
-                           currentSpaces: Set(displays().map(currentSpace(of:))))
-    }
-
     /// Switches `display` to `space`. Every other Space of the display is
     /// hidden, not only the current one, so a wrong idea of the current Space
     /// cannot leave two Spaces on screen.

@@ -416,7 +416,14 @@ private struct MacOSPane: View {
                 }
                 Toggle(isOn: $model.pointerFollowsActivation) {
                     Text("Move the pointer to the app you switch to")
-                    Text("When ⌘Tab, an app shortcut, or a click in the Dock or Mission Control activates an app, the pointer moves to the centre of its front window. A click in a window or on the desktop leaves the pointer where it is.")
+                    Text("When a window gets the keyboard focus, the pointer moves to its centre, unless your last click was on that app. Needs Accessibility access.")
+                }
+                if model.pointerNeedsAccess {
+                    Label("SpaceJumper needs Accessibility access to follow the focus.", systemImage: "exclamationmark.triangle")
+                    HStack {
+                        Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
+                        Button("Ask Again") { model.requestAccessibilityPermission() }
+                    }
                 }
                 MacOSSettingRow(
                     title: "When switching to an application, switch to a Space with open windows for the application",

@@ -75,10 +75,11 @@ you set it.
   window on the current Space, SpaceJumper switches to the Space of its
   frontmost window, instantly or with your slide. Turn it on in Settings →
   macOS, and turn off macOS's own option below it, which would slide.
-- **Pointer follows ⌘Tab** (off by default): when ⌘Tab, an app shortcut, or
-  a click in the Dock or Mission Control activates an app, the pointer moves
-  to the centre of its front window. A click in a window or on the desktop
-  leaves the pointer where it is. Turn it on in Settings → macOS.
+- **Pointer follows the focus** (off by default): when a window gets the
+  keyboard focus (⌘Tab, ⌘\`, an app shortcut, a click in the Dock or Mission
+  Control), the pointer moves to its centre. If your last click was on that
+  app, the pointer stays where it is. Turn it on in Settings → macOS; it
+  needs Accessibility access.
 - **Menu-bar item** showing the number of the current Space. It can have a frame, to tell it apart from other numbers
   in the menu bar: an outline or a filled shape with the number cut out, as a
   rounded rectangle or a capsule. On a full-screen Space it can also show the
@@ -177,8 +178,11 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
   animation. SpaceJumper only looks at the trackpad's Dock swipe events and,
   when a swipe begins, at the Dock's accessibility elements to tell whether
   App Exposé is open. It does not read the keyboard.
-- The switch on ⌘Tab and moving the pointer need no permission. SpaceJumper
-  reads the window list for window numbers, owners and bounds only (not titles or contents, which would
+- Moving the pointer with the focus needs Accessibility access: SpaceJumper
+  watches which window has the keyboard focus, asks which app is under a
+  click, and notes that a key was pressed, not which one.
+- The switch on ⌘Tab needs no permission. SpaceJumper reads the window list
+  for window numbers and owners only (not titles or contents, which would
   need Screen Recording access) and asks WindowServer which Space each window
   is on. The switches for macOS settings in Settings → macOS change the
   macOS preferences `AppleSpacesSwitchOnActivate` and `mru-spaces` and the

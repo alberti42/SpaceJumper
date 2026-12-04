@@ -20,15 +20,11 @@ public struct AppWindow: Equatable, Sendable {
     /// window, a window of a hidden app and an ordered-out window, which can
     /// still report a Space.
     public let isShown: Bool
-    /// The window's bounds in global display coordinates (origin at the top
-    /// left of the main display, y down), as `kCGWindowBounds` gives them.
-    public let frame: CGRect
 
-    public init(id: UInt32, spaces: [UInt64], isShown: Bool, frame: CGRect = .zero) {
+    public init(id: UInt32, spaces: [UInt64], isShown: Bool) {
         self.id = id
         self.spaces = spaces
         self.isShown = isShown
-        self.frame = frame
     }
 }
 
@@ -36,7 +32,8 @@ public struct AppWindow: Equatable, Sendable {
 public struct ScreenWindow: Equatable, Sendable {
     public let pid: Int32
     public let layer: Int
-    /// In global display coordinates, as `AppWindow.frame`.
+    /// In global display coordinates (origin at the top left of the main
+    /// display, y down), as `kCGWindowBounds` gives them.
     public let frame: CGRect
     public let alpha: Double
 
@@ -52,26 +49,6 @@ public struct ScreenWindow: Equatable, Sendable {
     /// (alpha 0) do not take clicks and are skipped.
     public static func owner(at point: CGPoint, in windows: [ScreenWindow]) -> Int32? {
         windows.first { $0.alpha > 0 && $0.frame.contains(point) }?.pid
-    }
-}
-
-/// Where the pointer goes when an app is activated with "Move the pointer to
-/// the app you switch to". Pure functions, so they can be tested.
-public enum PointerTarget: Equatable, Sendable {
-    /// Move the pointer here: the centre of the app's front window.
-    case move(CGPoint)
-    /// The app has no shown window on a current Space (yet).
-    case noWindow
-
-    /// `windows` is in front-to-back order; `currentSpaces` holds the current
-    /// Space of every display. Only shown windows on a current Space count.
-    /// The pointer goes to the centre wherever it is, even over another of
-    /// the app's windows, so that the result does not depend on it.
-    public static func find(windows: [AppWindow], currentSpaces: Set<UInt64>) -> PointerTarget {
-        guard let front = windows.first(where: {
-            $0.isShown && !$0.frame.isEmpty && !currentSpaces.isDisjoint(with: $0.spaces)
-        }) else { return .noWindow }
-        return .move(CGPoint(x: front.frame.midX, y: front.frame.midY))
     }
 }
 

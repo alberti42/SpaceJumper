@@ -107,9 +107,9 @@ public final class SpaceSwitcher {
     /// Where to move the pointer for process `pid`, which was just activated
     /// (see `PointerTarget.find`). A switch still in progress counts: after
     /// `followActivation` the new Space is current.
-    public func pointerTarget(ofProcess pid: Int32, pointer: CGPoint) -> PointerTarget {
+    public func pointerTarget(ofProcess pid: Int32) -> PointerTarget {
         PointerTarget.find(windows: server.windows(ofProcess: pid),
-                           currentSpaces: Set(displays().map(currentSpace(of:))), pointer: pointer)
+                           currentSpaces: Set(displays().map(currentSpace(of:))))
     }
 
     /// Switches `display` to `space`. Every other Space of the display is

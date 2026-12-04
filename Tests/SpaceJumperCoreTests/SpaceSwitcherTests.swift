@@ -321,9 +321,9 @@ private func makeAnimatedSwitcher(current: UInt64 = 1) -> (SpaceSwitcher, FakeSe
         let (switcher, server, _) = makeSwitcher()
         let frame = CGRect(x: 100, y: 100, width: 200, height: 100)
         server.appWindows[42] = [AppWindow(id: 7, spaces: [610], isShown: true, frame: frame)]
-        #expect(switcher.pointerTarget(ofProcess: 42, pointer: .zero) == .noWindow)
+        #expect(switcher.pointerTarget(ofProcess: 42) == .noWindow)
         switcher.followActivation(ofProcess: 42)
-        #expect(switcher.pointerTarget(ofProcess: 42, pointer: .zero) == .move(CGPoint(x: 200, y: 150)))
+        #expect(switcher.pointerTarget(ofProcess: 42) == .move(CGPoint(x: 200, y: 150)))
     }
 
     @Test func followActivationStaysWhenAWindowIsOnTheCurrentSpace() {

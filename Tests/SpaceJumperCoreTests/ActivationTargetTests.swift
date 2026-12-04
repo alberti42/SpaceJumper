@@ -112,30 +112,20 @@ private func target(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> U
 @Suite struct PointerTargetTests {
     private let left = CGRect(x: 0, y: 0, width: 800, height: 600)
     private let right = CGRect(x: 1000, y: 100, width: 400, height: 200)
-    private let away = CGPoint(x: 900, y: 700)
 
-    private func find(_ windows: [AppWindow], pointer: CGPoint, current: Set<UInt64> = [1, 10]) -> PointerTarget {
-        PointerTarget.find(windows: windows, currentSpaces: current, pointer: pointer)
+    private func find(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> PointerTarget {
+        PointerTarget.find(windows: windows, currentSpaces: current)
     }
 
     @Test func movesToTheCentreOfTheFrontWindow() {
         #expect(find([AppWindow(id: 1, spaces: [1], isShown: true, frame: right),
-                      AppWindow(id: 2, spaces: [1], isShown: true, frame: left)], pointer: away)
+                      AppWindow(id: 2, spaces: [1], isShown: true, frame: left)])
                 == .move(CGPoint(x: 1200, y: 200)))
-    }
-
-    /// The pointer over a window of the app that is not its front window
-    /// (clicked, and the window list not yet reordered) stays.
-    @Test func staysOverAnyOfTheAppsWindows() {
-        let windows = [AppWindow(id: 1, spaces: [1], isShown: true, frame: right),
-                       AppWindow(id: 2, spaces: [1], isShown: true, frame: left)]
-        #expect(find(windows, pointer: CGPoint(x: 1100, y: 150)) == .alreadyThere)
-        #expect(find(windows, pointer: CGPoint(x: 10, y: 10)) == .alreadyThere)
     }
 
     /// Windows on another display's current Space count.
     @Test func countsWindowsOnEveryDisplay() {
-        #expect(find([AppWindow(id: 1, spaces: [10], isShown: true, frame: right)], pointer: away)
+        #expect(find([AppWindow(id: 1, spaces: [10], isShown: true, frame: right)])
                 == .move(CGPoint(x: 1200, y: 200)))
     }
 
@@ -145,12 +135,12 @@ private func target(_ windows: [AppWindow], current: Set<UInt64> = [1, 10]) -> U
         #expect(find([AppWindow(id: 1, spaces: [475], isShown: true, frame: left),
                       AppWindow(id: 2, spaces: [1], isShown: false, frame: left),
                       AppWindow(id: 3, spaces: [1], isShown: true, frame: .zero),
-                      AppWindow(id: 4, spaces: [1], isShown: true, frame: right)], pointer: CGPoint(x: 10, y: 10))
+                      AppWindow(id: 4, spaces: [1], isShown: true, frame: right)])
                 == .move(CGPoint(x: 1200, y: 200)))
     }
 
     @Test func noWindowOnACurrentSpace() {
-        #expect(find([AppWindow(id: 1, spaces: [475], isShown: true, frame: left)], pointer: away) == .noWindow)
-        #expect(find([], pointer: away) == .noWindow)
+        #expect(find([AppWindow(id: 1, spaces: [475], isShown: true, frame: left)]) == .noWindow)
+        #expect(find([]) == .noWindow)
     }
 }

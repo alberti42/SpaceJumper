@@ -37,20 +37,17 @@ public struct AppWindow: Equatable, Sendable {
 public enum PointerTarget: Equatable, Sendable {
     /// Move the pointer here: the centre of the app's front window.
     case move(CGPoint)
-    /// The pointer is over one of the app's windows already; leave it there.
-    case alreadyThere
     /// The app has no shown window on a current Space (yet).
     case noWindow
 
     /// `windows` is in front-to-back order; `currentSpaces` holds the current
-    /// Space of every display; `pointer` is in the coordinates of
-    /// `AppWindow.frame`. Only shown windows on a current Space count.
-    public static func find(windows: [AppWindow], currentSpaces: Set<UInt64>, pointer: CGPoint) -> PointerTarget {
-        let visible = windows.filter {
+    /// Space of every display. Only shown windows on a current Space count.
+    /// The pointer goes to the centre wherever it is, even over another of
+    /// the app's windows, so that the result does not depend on it.
+    public static func find(windows: [AppWindow], currentSpaces: Set<UInt64>) -> PointerTarget {
+        guard let front = windows.first(where: {
             $0.isShown && !$0.frame.isEmpty && !currentSpaces.isDisjoint(with: $0.spaces)
-        }
-        guard let front = visible.first else { return .noWindow }
-        if visible.contains(where: { $0.frame.contains(pointer) }) { return .alreadyThere }
+        }) else { return .noWindow }
         return .move(CGPoint(x: front.frame.midX, y: front.frame.midY))
     }
 }

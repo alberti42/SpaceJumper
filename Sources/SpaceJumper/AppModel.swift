@@ -359,13 +359,10 @@ final class AppModel: ObservableObject {
             pointerPending = nil
             return
         }
-        switch switcher.pointerTarget(ofProcess: pending.app.processIdentifier, pointer: pointer) {
+        switch switcher.pointerTarget(ofProcess: pending.app.processIdentifier) {
         case .noWindow:
             log.info("pointer waits: \(name, privacy: .public) has no window on screen")
             return
-        case .alreadyThere:
-            log.info("pointer stays: over a window of \(name, privacy: .public)")
-            pointerPending = nil
         case .move(let point):
             pointerPending = nil
             log.info("pointer to \(name, privacy: .public) at \(Int(point.x)), \(Int(point.y))")

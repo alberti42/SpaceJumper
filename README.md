@@ -76,9 +76,9 @@ you set it.
   frontmost window, instantly or with your slide. Turn it on in Settings →
   macOS, and turn off macOS's own option below it, which would slide.
 - **Pointer follows ⌘Tab** (off by default): when ⌘Tab or an app shortcut
-  activates an app, the pointer moves to the centre of its front window. It
-  stays where it is when you click, or when it is over one of the app's
-  windows. Turn it on in Settings → macOS.
+  activates an app, the pointer moves to the centre of its front window. When
+  you click to activate an app, the pointer stays where it is. Turn it on in
+  Settings → macOS.
 - **Menu-bar item** showing the number of the current Space. It can have a frame, to tell it apart from other numbers
   in the menu bar: an outline or a filled shape with the number cut out, as a
   rounded rectangle or a capsule. On a full-screen Space it can also show the

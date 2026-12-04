@@ -96,16 +96,21 @@ public final class SkyLightServer: SpaceServer {
     public func windows(ofProcess pid: Int32) -> [AppWindow] {
         // In front-to-back order. IDs and owners need no Screen Recording permission.
         let info = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
-        let ids = info.compactMap { window -> UInt32? in
+        // Bounds need no permission either.
+        let found = info.compactMap { window -> (id: UInt32, frame: CGRect)? in
             guard (window[kCGWindowOwnerPID as String] as? Int32) == pid,
                   let layer = window[kCGWindowLayer as String] as? Int,
-                  AppWindow.countsLayer(layer) else { return nil }
-            return (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+                  AppWindow.countsLayer(layer),
+                  let id = (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value else { return nil }
+            let bounds = (window[kCGWindowBounds as String] as? NSDictionary)
+                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .zero
+            return (id, bounds)
         }
-        let attributes = SLBCopyWindowAttributes(ids.map { NSNumber(value: $0) })
-        return ids.map { id in
-            AppWindow(id: id, spaces: SLBCopySpacesForWindow(id).map(\.uint64Value),
-                      isShown: (attributes[NSNumber(value: id)]?.uint64Value ?? 0) & 0x2 != 0)
+        let attributes = SLBCopyWindowAttributes(found.map { NSNumber(value: $0.id) })
+        return found.map { window in
+            AppWindow(id: window.id, spaces: SLBCopySpacesForWindow(window.id).map(\.uint64Value),
+                      isShown: (attributes[NSNumber(value: window.id)]?.uint64Value ?? 0) & 0x2 != 0,
+                      frame: window.frame)
         }
     }
 

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// One window of an app in a layer that `countsLayer` accepts, as
@@ -19,11 +20,38 @@ public struct AppWindow: Equatable, Sendable {
     /// window, a window of a hidden app and an ordered-out window, which can
     /// still report a Space.
     public let isShown: Bool
+    /// The window's bounds in global display coordinates (origin at the top
+    /// left of the main display, y down), as `kCGWindowBounds` gives them.
+    public let frame: CGRect
 
-    public init(id: UInt32, spaces: [UInt64], isShown: Bool) {
+    public init(id: UInt32, spaces: [UInt64], isShown: Bool, frame: CGRect = .zero) {
         self.id = id
         self.spaces = spaces
         self.isShown = isShown
+        self.frame = frame
+    }
+}
+
+/// Where the pointer goes when an app is activated with "Move the pointer to
+/// the app you switch to". Pure functions, so they can be tested.
+public enum PointerTarget: Equatable, Sendable {
+    /// Move the pointer here: the centre of the app's front window.
+    case move(CGPoint)
+    /// The pointer is over one of the app's windows already; leave it there.
+    case alreadyThere
+    /// The app has no shown window on a current Space (yet).
+    case noWindow
+
+    /// `windows` is in front-to-back order; `currentSpaces` holds the current
+    /// Space of every display; `pointer` is in the coordinates of
+    /// `AppWindow.frame`. Only shown windows on a current Space count.
+    public static func find(windows: [AppWindow], currentSpaces: Set<UInt64>, pointer: CGPoint) -> PointerTarget {
+        let visible = windows.filter {
+            $0.isShown && !$0.frame.isEmpty && !currentSpaces.isDisjoint(with: $0.spaces)
+        }
+        guard let front = visible.first else { return .noWindow }
+        if visible.contains(where: { $0.frame.contains(pointer) }) { return .alreadyThere }
+        return .move(CGPoint(x: front.frame.midX, y: front.frame.midY))
     }
 }
 

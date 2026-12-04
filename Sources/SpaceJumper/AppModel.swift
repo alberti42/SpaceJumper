@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
         static let appModifierPrefix = "appModifierPrefix"
         static let followsReduceMotion = "followsReduceMotion"
         static let switchesOnActivation = "switchesOnActivation"
+        static let pointerFollowsActivation = "pointerFollowsActivation"
         static let animationDuration = "animationDurationMilliseconds"
         static let menuBarFrame = "menuBarFrame"
         static let menuBarFrameShape = "menuBarFrameShape"
@@ -93,6 +94,12 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(switchesOnActivation, forKey: Key.switchesOnActivation) }
     }
 
+    /// Move the pointer to the centre of the front window of an app activated
+    /// from the keyboard (⌘Tab, app shortcuts); off by default.
+    @Published var pointerFollowsActivation: Bool {
+        didSet { UserDefaults.standard.set(pointerFollowsActivation, forKey: Key.pointerFollowsActivation) }
+    }
+
     /// How long a switch slides, in milliseconds; 0 switches at once. For the
     /// shortcuts and swipes.
     @Published var animationMilliseconds: Int {
@@ -144,6 +151,9 @@ final class AppModel: ObservableObject {
     private var followedApp: NSRunningApplication?
     /// Tells activations that come with a Space change from the user's.
     private var spaceChanges = SpaceChangeTracker(current: [])
+    /// An activated app whose window was not on screen yet, the pointer
+    /// position at the activation, and until when the pointer may still move.
+    private var pointerPending: (app: NSRunningApplication, pointer: CGPoint, until: Date)?
     /// The app that was active before the latest activation.
     private var frontApp = NSWorkspace.shared.frontmostApplication
     /// The pending restart of the Dock after its preferences changed.
@@ -157,6 +167,7 @@ final class AppModel: ObservableObject {
         defaults.register(defaults: [Key.modifierPrefix: ModifierPrefix.default.rawValue,
                                      Key.arrowKeys: true, Key.desktopKeys: true, Key.swipes: true,
                                      Key.wrapsAround: false, Key.switchesOnActivation: false,
+                                     Key.pointerFollowsActivation: false,
                                      Key.animationDuration: 0, Key.followsReduceMotion: true,
                                      Key.menuBarShowsSpaceName: false, Key.menuBarRevealsSooner: false,
                                      Key.menuBarRevealWait: 0])
@@ -170,6 +181,7 @@ final class AppModel: ObservableObject {
         appShortcuts = defaults.data(forKey: Key.appShortcuts)
             .flatMap { try? JSONDecoder().decode([AppShortcut].self, from: $0) } ?? []
         switchesOnActivation = defaults.bool(forKey: Key.switchesOnActivation)
+        pointerFollowsActivation = defaults.bool(forKey: Key.pointerFollowsActivation)
         animationMilliseconds = defaults.integer(forKey: Key.animationDuration)
         followsReduceMotion = defaults.bool(forKey: Key.followsReduceMotion)
         menuBarFrame = MenuBarFrame(rawValue: defaults.string(forKey: Key.menuBarFrame) ?? "") ?? .none
@@ -219,6 +231,8 @@ final class AppModel: ObservableObject {
                     }
                 }
                 self.refresh()
+                // macOS's own switch on activation: the window is on screen now.
+                self.retryPointerMove()
             }
         })
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
@@ -277,6 +291,9 @@ final class AppModel: ObservableObject {
                 log.info("activate \(name, privacy: .public) during the Space change; activating \(followed.localizedName ?? "?", privacy: .public) again")
                 followedApp = nil
                 followed.activate()
+            } else if followedApp == app {
+                // An app shortcut switched first; the app is activated now.
+                movePointer(to: app)
             } else {
                 log.info("activate \(name, privacy: .public) during the Space change; not followed")
             }
@@ -293,13 +310,81 @@ final class AppModel: ObservableObject {
             return
         }
         refreshMacOSSettings()
-        guard switchesOnActivationEffectively else { return }
-        if app.isHidden {
-            log.info("activate \(name, privacy: .public): hidden, left to the Dock")
+        if switchesOnActivationEffectively {
+            if app.isHidden {
+                log.info("activate \(name, privacy: .public): hidden, left to the Dock")
+            } else {
+                log.info("activate \(name, privacy: .public)")
+                follow(app, switcher)
+            }
+        }
+        movePointer(to: app)
+    }
+
+    /// With `pointerFollowsActivation`, moves the pointer to the centre of the
+    /// front window of `app`, which was just activated (see `PointerTarget`).
+    /// Not after a click: a click on a window, the desktop or the Dock
+    /// activates an app too, and the pointer stays where the user put it.
+    /// When the app has no window on screen yet (macOS slides to its Space;
+    /// the app opens a window), the move is tried again when the Space changes
+    /// and after `pointerRetryDelays`, until the user moves the pointer.
+    private func movePointer(to app: NSRunningApplication) {
+        pointerPending = nil
+        guard pointerFollowsActivation, let pointer = Self.pointerLocation() else { return }
+        if Self.mouseClickedRecently() {
+            log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated after a click")
             return
         }
-        log.info("activate \(name, privacy: .public)")
-        follow(app, switcher)
+        pointerPending = (app, pointer, Date().addingTimeInterval(Self.pointerRetryDelays.last ?? 0))
+        retryPointerMove()
+        guard pointerPending != nil else { return }
+        for delay in Self.pointerRetryDelays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.retryPointerMove() }
+            }
+        }
+    }
+
+    /// When the move is tried again; the last one ends it. macOS's slide to
+    /// another Space takes about 0.5 s.
+    private static let pointerRetryDelays: [TimeInterval] = [0.2, 0.5, 1.0]
+
+    private func retryPointerMove() {
+        guard let pending = pointerPending, let switcher else { return }
+        let name = pending.app.localizedName ?? "?"
+        guard Date() <= pending.until, NSWorkspace.shared.frontmostApplication == pending.app,
+              let pointer = Self.pointerLocation(), pointer == pending.pointer
+        else {
+            log.info("pointer stays: \(name, privacy: .public) no longer frontmost, pointer moved, or no window in time")
+            pointerPending = nil
+            return
+        }
+        switch switcher.pointerTarget(ofProcess: pending.app.processIdentifier, pointer: pointer) {
+        case .noWindow:
+            log.info("pointer waits: \(name, privacy: .public) has no window on screen")
+            return
+        case .alreadyThere:
+            log.info("pointer stays: over a window of \(name, privacy: .public)")
+            pointerPending = nil
+        case .move(let point):
+            pointerPending = nil
+            log.info("pointer to \(name, privacy: .public) at \(Int(point.x)), \(Int(point.y))")
+            CGWarpMouseCursorPosition(point)
+            // Without this, mouse movement is ignored for a moment after the warp.
+            CGAssociateMouseAndMouseCursorPosition(1)
+        }
+    }
+
+    /// The pointer in global display coordinates (y down), as window bounds.
+    private static func pointerLocation() -> CGPoint? {
+        CGEvent(source: nil)?.location
+    }
+
+    /// Whether a mouse button went down in the last 0.5 s.
+    private static func mouseClickedRecently() -> Bool {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].contains {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < 0.5
+        }
     }
 
     /// An app shortcut: switches to the Space of the app's frontmost window,
@@ -597,6 +682,7 @@ final class AppModel: ObservableObject {
             .init("Transition duration", duration),
             .init("Follow Reduce motion", followsReduceMotion ? "on" : "off"),
             .init("Switch instantly with ⌘Tab", switchesOnActivation ? "on" : "off"),
+            .init("Move the pointer to the app", pointerFollowsActivation ? "on" : "off"),
             .init("Menu-bar frame", "\(menuBarFrame.title), \(menuBarFrameShape.title)"),
             .init("Menu-bar Space name", menuBarShowsSpaceName ? "on" : "off"),
             .init("Show the menu bar sooner", menuBarRevealsSooner ? "on, wait \(menuBarRevealWaitMilliseconds) ms" : "off"),

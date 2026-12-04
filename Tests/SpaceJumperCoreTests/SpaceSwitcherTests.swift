@@ -315,6 +315,17 @@ private func makeAnimatedSwitcher(current: UInt64 = 1) -> (SpaceSwitcher, FakeSe
         #expect(server.calls == [.show([610]), .setCurrent(610, display: "A"), .hide([1, 475, 600])])
     }
 
+    /// After `followActivation` the new Space counts as current, although
+    /// WindowServer still reports the old one.
+    @Test func pointerTargetCountsTheSwitchInProgress() {
+        let (switcher, server, _) = makeSwitcher()
+        let frame = CGRect(x: 100, y: 100, width: 200, height: 100)
+        server.appWindows[42] = [AppWindow(id: 7, spaces: [610], isShown: true, frame: frame)]
+        #expect(switcher.pointerTarget(ofProcess: 42, pointer: .zero) == .noWindow)
+        switcher.followActivation(ofProcess: 42)
+        #expect(switcher.pointerTarget(ofProcess: 42, pointer: .zero) == .move(CGPoint(x: 200, y: 150)))
+    }
+
     @Test func followActivationStaysWhenAWindowIsOnTheCurrentSpace() {
         let (switcher, server, _) = makeSwitcher()
         server.appWindows[42] = [AppWindow(id: 7, spaces: [610], isShown: true),

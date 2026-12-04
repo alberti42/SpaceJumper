@@ -414,6 +414,10 @@ private struct MacOSPane: View {
                     Text("Switch instantly with ⌘Tab")
                     Text("When ⌘Tab or the Dock activates an app with no window on this Space, SpaceJumper switches to a Space where it has one. macOS's option below has to be off.")
                 }
+                Toggle(isOn: $model.pointerFollowsActivation) {
+                    Text("Move the pointer to the app you switch to")
+                    Text("When ⌘Tab or an app shortcut activates an app, the pointer moves to the centre of its front window. It stays where it is when you click, or when it is over one of the app's windows.")
+                }
                 MacOSSettingRow(
                     title: "When switching to an application, switch to a Space with open windows for the application",
                     explanation: model.macOSSettings.switchOnActivateExplanation(spaceJumperSwitches: model.switchesOnActivation),

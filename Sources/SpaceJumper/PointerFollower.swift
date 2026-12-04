@@ -19,6 +19,9 @@ final class PointerFollower {
     /// the mouse-up, when the Dock acts.
     private var dockItemChoice: pid_t?
     private var monitors: [Any] = []
+    private lazy var clickTap = ClickTap { [weak self] in
+        MainActor.assumeIsolated { self?.takeClicks() }
+    }
     /// The modifier keys held at the last key event.
     private var modifiers: NSEvent.ModifierFlags = []
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -28,14 +31,8 @@ final class PointerFollower {
     @discardableResult
     func start() -> Bool {
         if isRunning { return true }
-        guard AXIsProcessTrusted() else { return false }
+        guard AXIsProcessTrusted(), clickTap.start() else { return false }
         isRunning = true
-        monitors.append(NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        ) { [weak self] event in
-            let point = event.cgEvent?.location ?? .zero
-            MainActor.assumeIsolated { self?.recordClick(at: point, source: "monitor") }
-        } as Any)
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseUp() }
         } as Any)
@@ -70,6 +67,7 @@ final class PointerFollower {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        clickTap.stop()
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
         workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
@@ -136,6 +134,7 @@ final class PointerFollower {
     /// event follows; the pointer follows here. Another app's item activates
     /// it, and its focus change moves the pointer.
     private func mouseUp() {
+        takeClicks()
         guard let chosen = dockItemChoice else { return }
         dockItemChoice = nil
         guard chosen == NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
@@ -146,6 +145,7 @@ final class PointerFollower {
     /// Mission Control or App Exposé closed. After a click in it, the chosen
     /// window has the focus: when it already had it, no focus change follows.
     fileprivate func exposeClosed() {
+        takeClicks()
         guard rule.lastInputWasClick(on: Self.dockPID()),
               let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
         log.info("pointer: Mission Control closed after a click")
@@ -159,13 +159,18 @@ final class PointerFollower {
         follow(window, of: pid)
     }
 
-    private func recordClick(at point: CGPoint, source: String) {
+    /// Records the clicks the tap has stored, in order.
+    private func takeClicks() {
+        for point in clickTap.takePending() { recordClick(at: point) }
+    }
+
+    private func recordClick(at point: CGPoint) {
         dockItemChoice = nil
         // Accessibility does not see Mission Control's thumbnails: its hit
         // test returns the window behind them. While Mission Control or App
         // Exposé is open, every click is a click on the Dock.
         if let dock = Self.dockPID(), let group = Self.exposeGroup(dock) {
-            log.debug("pointer rule: click in Mission Control (\(source, privacy: .public))")
+            log.debug("pointer rule: click in Mission Control")
             rule.record(.click(pid: dock))
             watchExposeClose(group, dock: dock)
             return
@@ -176,18 +181,15 @@ final class PointerFollower {
                 .first { $0.bundleURL?.standardizedFileURL == dockItemURL.standardizedFileURL }?.processIdentifier
         }
         let name = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName } ?? "nothing"
-        log.debug("pointer rule: click on \(name, privacy: .public) (\(source, privacy: .public))")
+        log.debug("pointer rule: click on \(name, privacy: .public)")
         rule.record(.click(pid: pid))
     }
 
     private func follow(_ window: AXUIElement, of pid: pid_t) {
         let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "pid \(pid)"
-        // The focus change of a click can arrive before the mouse monitor
-        // reports the click. A button that is down means a click is in
-        // progress, and it caused the focus change.
-        if NSEvent.pressedMouseButtons != 0, let point = CGEvent(source: nil)?.location {
-            recordClick(at: point, source: "button down")
-        }
+        // The click tap recorded every click before the app received it;
+        // the focus change can arrive before the main queue has looked at it.
+        takeClicks()
         if spaceIsChanging() { rule.recordSpaceChange(dock: Self.dockPID()) }
         guard rule.follows(focusIn: pid) else {
             let reason = switch rule.lastInput {

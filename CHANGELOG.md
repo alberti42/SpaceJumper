@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Settings → macOS → Mission Control: "Move the pointer to the app you switch to" (off by default). When a window gets the keyboard focus, the pointer moves to its centre, unless your last click was on that app. When you quit or hide the active app, the pointer stays. Needs Accessibility access.
+- Settings: resting the pointer on a row that shows one of macOS's own settings (the Mission Control options, the hidden menu bar and Dock, Reduce motion, the swipe set in macOS) shows a note that it is a macOS setting, not a SpaceJumper feature.
 
 ### Changed
 

@@ -1,3 +1,4 @@
+import AppKit
 import SpaceJumperCore
 import SwiftUI
 
@@ -65,6 +66,7 @@ private struct SpacesPane: View {
                     } icon: {
                         Image(systemName: "info.circle")
                     }
+                    .hoverHint(MacOSHint.text(changesIt: false))
                 }
             } header: {
                 Text("Transition")
@@ -111,8 +113,13 @@ private struct SpacesPane: View {
                         Button("System Settings…") { model.openTrackpadSettings() }
                     }
                 } label: {
-                    Text("Swipe set in macOS")
-                    Text("SpaceJumper reacts to the swipe macOS uses between Spaces: Trackpad → More Gestures → Swipe between full-screen applications.")
+                    Label {
+                        Text("Swipe set in macOS")
+                        Text("SpaceJumper reacts to the swipe macOS uses between Spaces: Trackpad → More Gestures → Swipe between full-screen applications.")
+                    } icon: {
+                        Image(systemName: "info.circle")
+                    }
+                    .hoverHint(MacOSHint.text(changesIt: false))
                 }
                 if model.swipesNeedAccess {
                     Label("SpaceJumper needs Accessibility access to intercept swipes.", systemImage: "exclamationmark.triangle")
@@ -247,6 +254,85 @@ private enum AppIcon {
 /// A macOS setting that SpaceJumper changes: a switch, and a button to the
 /// System Settings pane where macOS shows it. The icon is a warning while the
 /// setting works against one of SpaceJumper's.
+/// The hint for rows that show one of macOS's own settings (user,
+/// 2026-12-04: the rows looked like SpaceJumper's features).
+private enum MacOSHint {
+    static func text(changesIt: Bool) -> String {
+        changesIt
+            ? "A macOS setting, not a SpaceJumper feature. SpaceJumper shows it here for convenience; changing it here changes it in macOS, as System Settings does."
+            : "A macOS setting, not a SpaceJumper feature. SpaceJumper shows its value here for convenience; change it in System Settings."
+    }
+}
+
+extension View {
+    /// Shows `text` in a popover after the pointer has rested on the view for
+    /// 0.3 s, until it leaves. SpaceJumper draws this tooltip itself:
+    /// `.help` and AppKit tool tips showed nothing in the Settings window
+    /// (2026-12-04), which is often in front while SpaceJumper is not the
+    /// active app; the tracking area reports the pointer in any case.
+    fileprivate func hoverHint(_ text: String) -> some View {
+        modifier(HoverHint(text: text))
+    }
+}
+
+private struct HoverHint: ViewModifier {
+    let text: String
+    @State private var shown = false
+    @State private var pending: DispatchWorkItem?
+
+    func body(content: Content) -> some View {
+        content
+            .background(HoverArea { inside in
+                pending?.cancel()
+                if inside {
+                    let show = DispatchWorkItem { shown = true }
+                    pending = show
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: show)
+                } else {
+                    shown = false
+                }
+            })
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                Text(text)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 280, alignment: .leading)
+                    .padding(10)
+            }
+    }
+}
+
+/// Reports the pointer entering and leaving, also while SpaceJumper is not
+/// the active app. Lets clicks through.
+private struct HoverArea: NSViewRepresentable {
+    let onChange: (Bool) -> Void
+
+    final class TrackingView: NSView {
+        var onChange: (Bool) -> Void = { _ in }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                           owner: self))
+        }
+
+        override func mouseEntered(with event: NSEvent) { onChange(true) }
+        override func mouseExited(with event: NSEvent) { onChange(false) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ view: TrackingView, context: Context) {
+        view.onChange = onChange
+    }
+}
+
 private struct MacOSSettingRow<Control: View>: View {
     let title: String
     let explanation: String
@@ -267,6 +353,7 @@ private struct MacOSSettingRow<Control: View>: View {
             } icon: {
                 Image(systemName: warns ? "exclamationmark.triangle" : "info.circle")
             }
+            .hoverHint(MacOSHint.text(changesIt: true))
         }
     }
 }

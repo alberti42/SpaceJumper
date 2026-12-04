@@ -19,8 +19,10 @@ public struct PointerFollowRule: Equatable, Sendable {
         /// The Space changed, and WindowServer activated an app of the new
         /// Space by itself.
         case spaceChanged
-        /// An app shortcut chose this app.
-        case appShortcut(pid: Int32)
+        /// The user chose this app: an app shortcut, or an activation that
+        /// the pointer follows (⌘Tab). The Space change it may cause does
+        /// not cancel the choice.
+        case appChosen(pid: Int32)
     }
 
     public private(set) var lastInput: Input?
@@ -31,12 +33,21 @@ public struct PointerFollowRule: Equatable, Sendable {
         lastInput = input
     }
 
+    /// Records the activation of `pid` outside a Space change. When the
+    /// pointer follows it, the activation was the user's choice (⌘Tab, the
+    /// Dock); a Space change to the app's window must not cancel it. Some
+    /// apps (BusyContacts) report no focused window while it is on another
+    /// Space, so the pointer can only follow after the change.
+    public mutating func recordActivation(of pid: Int32) {
+        if follows(focusIn: pid) { lastInput = .appChosen(pid: pid) }
+    }
+
     /// Records a Space change, unless the user chose an app that the change
-    /// leads to: with a click on the Dock (its bar, Mission Control) or an
-    /// app shortcut. That choice still decides.
+    /// leads to: with a click on the Dock (its bar, Mission Control), an app
+    /// shortcut or an activation. That choice still decides.
     public mutating func recordSpaceChange(dock: Int32?) {
         switch lastInput {
-        case .appShortcut: return
+        case .appChosen: return
         case .click(let pid) where pid != nil && pid == dock: return
         default: lastInput = .spaceChanged
         }
@@ -44,15 +55,15 @@ public struct PointerFollowRule: Equatable, Sendable {
 
     /// Whether the pointer moves to a window of `pid` that got the focus: not
     /// when the last input was a click on a window of the same app, when the
-    /// active app quit or was hidden, or when the Space changed; after an app
-    /// shortcut, only to the app it chose. Comparing apps, not windows: a
+    /// active app quit or was hidden, or when the Space changed; after the
+    /// user chose an app, only to that app. Comparing apps, not windows: a
     /// click on the desktop hits Finder's desktop window, and the focus goes
     /// to a Finder window.
     public func follows(focusIn pid: Int32) -> Bool {
         switch lastInput {
         case .click(let clicked): clicked != pid
         case .appClosed, .spaceChanged: false
-        case .appShortcut(let chosen): chosen == pid
+        case .appChosen(let chosen): chosen == pid
         case .key, nil: true
         }
     }

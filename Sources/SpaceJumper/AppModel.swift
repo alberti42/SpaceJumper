@@ -156,7 +156,11 @@ final class AppModel: ObservableObject {
     private var followedApp: NSRunningApplication?
     /// Tells activations that come with a Space change from the user's.
     private var spaceChanges = SpaceChangeTracker(current: [])
-    private let pointerFollower = PointerFollower()
+    /// Runs on its own thread; asks the switcher for WindowServer's current
+    /// Spaces from there (`SLSCopyManagedDisplaySpaces`, no state).
+    private lazy var pointerFollower = PointerFollower { [switcher] in
+        Set(switcher?.displays().map(\.current) ?? [])
+    }
     /// The app that was active before the latest activation.
     private var frontApp = NSWorkspace.shared.frontmostApplication
     /// The pending restart of the Dock after its preferences changed.
@@ -212,10 +216,6 @@ final class AppModel: ObservableObject {
             self.refresh()
         }
         updateGestureTap()
-        pointerFollower.spaceIsChanging = { [weak self] in
-            guard let self else { return false }
-            return self.windowServerCurrentSpaces() != self.spaceChanges.announced
-        }
         updatePointerFollower()
         refreshMacOSSettings()
         if switcher != nil { menuBarRevealer = MenuBarRevealer() }
@@ -228,8 +228,9 @@ final class AppModel: ObservableObject {
             log.info("activeSpaceDidChange")
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.spaceChanges.spaceDidChange(to: self.windowServerCurrentSpaces(), at: Date())
-                self.pointerFollower.spaceChanged()
+                let current = self.windowServerCurrentSpaces()
+                self.spaceChanges.spaceDidChange(to: current, at: Date())
+                self.pointerFollower.spaceChanged(to: current)
                 // The followed app belongs to this Space change only; it must
                 // not be activated again during a later one.
                 if let followed = self.followedApp {
@@ -265,7 +266,11 @@ final class AppModel: ObservableObject {
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 // In case an announcement of a Space change was missed.
-                if let self { self.spaceChanges.resynchronize(self.windowServerCurrentSpaces()) }
+                if let self {
+                    let current = self.windowServerCurrentSpaces()
+                    self.spaceChanges.resynchronize(current)
+                    self.pointerFollower.spacesResynchronized(current)
+                }
                 self?.refreshClashes()
                 self?.refreshMacOSSettings()
                 self?.updateMenuBarRevealer()
@@ -303,7 +308,7 @@ final class AppModel: ObservableObject {
                 if followedApp != app {
                     log.info("activate \(name, privacy: .public) during the Space change; not followed")
                 }
-                pointerFollower.appActivated(app)
+                pointerFollower.appActivated(app, spaces: windowServerCurrentSpaces())
             }
             return
         }
@@ -315,7 +320,7 @@ final class AppModel: ObservableObject {
         let previousClosed = if let previous, previous != app {
             previous.isHidden || previous.isTerminated || kill(previous.processIdentifier, 0) != 0
         } else { false }
-        pointerFollower.appActivated(app, afterClose: previousClosed)
+        pointerFollower.appActivated(app, afterClose: previousClosed, spaces: windowServerCurrentSpaces())
         if previousClosed, let previous {
             log.info("activate \(name, privacy: .public) after \(previous.localizedName ?? "?", privacy: .public) was hidden or quit; not followed")
             return

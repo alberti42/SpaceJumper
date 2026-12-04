@@ -74,9 +74,31 @@ import Testing
     /// app, not the one WindowServer activates during the change.
     @Test func anAppShortcutChoosesItsApp() {
         var rule = PointerFollowRule()
-        rule.record(.appShortcut(pid: 7))
+        rule.record(.appChosen(pid: 7))
         rule.recordSpaceChange(dock: 90)
         #expect(rule.follows(focusIn: 7))
+        #expect(!rule.follows(focusIn: 8))
+    }
+
+    /// ⌘Tab to an app whose window is on another Space: the activation is
+    /// the user's choice, and the Space change it causes does not cancel it.
+    @Test func anActivationOutlastsItsSpaceChange() {
+        var rule = PointerFollowRule()
+        rule.record(.key)
+        rule.recordActivation(of: 7)
+        rule.recordSpaceChange(dock: 90)
+        #expect(rule.follows(focusIn: 7))
+        #expect(!rule.follows(focusIn: 8))
+    }
+
+    /// The activation of a clicked app is no choice that moves the pointer.
+    @Test func anActivationAfterAClickKeepsTheClick() {
+        var rule = PointerFollowRule()
+        rule.record(.click(pid: 7))
+        rule.recordActivation(of: 7)
+        #expect(!rule.follows(focusIn: 7))
+        rule.record(.appClosed)
+        rule.recordActivation(of: 8)
         #expect(!rule.follows(focusIn: 8))
     }
 }

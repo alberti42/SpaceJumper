@@ -186,7 +186,7 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
 - Moving the pointer with the focus needs Accessibility access: SpaceJumper
   watches which window has the keyboard focus, asks which app is under a
   click, and notes that a key was pressed, not which one. An event tap sees
-  mouse-downs before the clicked app does and passes them on unchanged.
+  clicks and key presses before the apps do and passes them on unchanged.
 - The switch on ⌘Tab needs no permission. SpaceJumper reads the window list
   for window numbers and owners only (not titles or contents, which would
   need Screen Recording access) and asks WindowServer which Space each window

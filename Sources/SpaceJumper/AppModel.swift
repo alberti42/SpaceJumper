@@ -97,7 +97,10 @@ final class AppModel: ObservableObject {
     /// Move the pointer to the centre of the front window of an app activated
     /// from the keyboard (⌘Tab, app shortcuts); off by default.
     @Published var pointerFollowsActivation: Bool {
-        didSet { UserDefaults.standard.set(pointerFollowsActivation, forKey: Key.pointerFollowsActivation) }
+        didSet {
+            UserDefaults.standard.set(pointerFollowsActivation, forKey: Key.pointerFollowsActivation)
+            updateMouseDownMonitor()
+        }
     }
 
     /// How long a switch slides, in milliseconds; 0 switches at once. For the
@@ -154,6 +157,9 @@ final class AppModel: ObservableObject {
     /// An activated app whose window was not on screen yet, the pointer
     /// position at the activation, and until when the pointer may still move.
     private var pointerPending: (app: NSRunningApplication, pointer: CGPoint, until: Date)?
+    private var mouseDownMonitor: Any?
+    /// The last mouse-down in another app (see `updateMouseDownMonitor`).
+    private var lastMouseDown: Date?
     /// The app that was active before the latest activation.
     private var frontApp = NSWorkspace.shared.frontmostApplication
     /// The pending restart of the Dock after its preferences changed.
@@ -209,6 +215,7 @@ final class AppModel: ObservableObject {
             self.refresh()
         }
         updateGestureTap()
+        updateMouseDownMonitor()
         refreshMacOSSettings()
         if switcher != nil { menuBarRevealer = MenuBarRevealer() }
         updateMenuBarRevealer()
@@ -331,7 +338,7 @@ final class AppModel: ObservableObject {
     private func movePointer(to app: NSRunningApplication) {
         pointerPending = nil
         guard pointerFollowsActivation, let pointer = Self.pointerLocation() else { return }
-        if Self.mouseClickedRecently() {
+        if mouseClickedRecently() {
             log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated after a click")
             return
         }
@@ -377,10 +384,28 @@ final class AppModel: ObservableObject {
         CGEvent(source: nil)?.location
     }
 
-    /// Whether a mouse button went down in the last 0.5 s.
-    private static func mouseClickedRecently() -> Bool {
-        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].contains {
-            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < 0.5
+    /// Whether the activation came from a click: a mouse button is down, or
+    /// went down less than 0.5 s ago. `CGEventSource.secondsSinceLastEventType`
+    /// cannot tell: its times lag by up to about 1.5 s (macOS 27; a click
+    /// whose button was still down reported its mouse-down 1.4 s ago).
+    private func mouseClickedRecently() -> Bool {
+        NSEvent.pressedMouseButtons != 0
+            || lastMouseDown.map { Date().timeIntervalSince($0) < 0.5 } ?? false
+    }
+
+    /// Records mouse-downs in other apps while `pointerFollowsActivation` is
+    /// on. A global monitor for mouse events needs no permission.
+    private func updateMouseDownMonitor() {
+        if pointerFollowsActivation, mouseDownMonitor == nil {
+            mouseDownMonitor = NSEvent.addGlobalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lastMouseDown = Date() }
+            }
+        } else if !pointerFollowsActivation, let monitor = mouseDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            mouseDownMonitor = nil
+            lastMouseDown = nil
         }
     }
 

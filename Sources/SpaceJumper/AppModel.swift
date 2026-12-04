@@ -212,6 +212,10 @@ final class AppModel: ObservableObject {
             self.refresh()
         }
         updateGestureTap()
+        pointerFollower.spaceIsChanging = { [weak self] in
+            guard let self else { return false }
+            return self.windowServerCurrentSpaces() != self.spaceChanges.announced
+        }
         updatePointerFollower()
         refreshMacOSSettings()
         if switcher != nil { menuBarRevealer = MenuBarRevealer() }
@@ -225,6 +229,7 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.spaceChanges.spaceDidChange(to: self.windowServerCurrentSpaces(), at: Date())
+                self.pointerFollower.spaceChanged()
                 // The followed app belongs to this Space change only; it must
                 // not be activated again during a later one.
                 if let followed = self.followedApp {
@@ -294,12 +299,11 @@ final class AppModel: ObservableObject {
                 log.info("activate \(name, privacy: .public) during the Space change; activating \(followed.localizedName ?? "?", privacy: .public) again")
                 followedApp = nil
                 followed.activate()
-            } else if followedApp == app {
-                // An app shortcut switched first; the app is activated now.
-                pointerFollower.appActivated(app, duringSpaceChange: true, userChose: true)
             } else {
-                log.info("activate \(name, privacy: .public) during the Space change; not followed")
-                pointerFollower.appActivated(app, duringSpaceChange: true)
+                if followedApp != app {
+                    log.info("activate \(name, privacy: .public) during the Space change; not followed")
+                }
+                pointerFollower.appActivated(app)
             }
             return
         }
@@ -311,7 +315,7 @@ final class AppModel: ObservableObject {
         let previousClosed = if let previous, previous != app {
             previous.isHidden || previous.isTerminated || kill(previous.processIdentifier, 0) != 0
         } else { false }
-        pointerFollower.appActivated(app, duringSpaceChange: false, afterClose: previousClosed)
+        pointerFollower.appActivated(app, afterClose: previousClosed)
         if previousClosed, let previous {
             log.info("activate \(name, privacy: .public) after \(previous.localizedName ?? "?", privacy: .public) was hidden or quit; not followed")
             return
@@ -356,6 +360,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard !app.isActive else { return }
+        pointerFollower.appShortcutChose(app.processIdentifier)
         if !app.isHidden, let switcher { follow(app, switcher) }
         guard let url = app.bundleURL else {
             log.info("activate \(bundleIdentifier, privacy: .public): no bundle URL")

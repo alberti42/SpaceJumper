@@ -19,6 +19,8 @@ final class PointerFollower {
     /// the mouse-up, when the Dock acts.
     private var dockItemChoice: pid_t?
     private var monitors: [Any] = []
+    /// The modifier keys held at the last key event.
+    private var modifiers: NSEvent.ModifierFlags = []
     private var workspaceObservers: [NSObjectProtocol] = []
     private(set) var isRunning = false
 
@@ -37,9 +39,13 @@ final class PointerFollower {
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseUp() }
         } as Any)
-        // Modifier keys count: ⌘Tab shows up as ⌘ going down.
-        monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rule.record(.key) }
+        // Modifier keys count when they go down: ⌘Tab shows up as ⌘ going
+        // down. Releasing ⌃ after ⌃→ comes after the Space change and must
+        // not count as a new input.
+        monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let isKeyDown = event.type == .keyDown
+            MainActor.assumeIsolated { self?.keyEvent(isKeyDown: isKeyDown, modifiers: flags) }
         } as Any)
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers.append(center.addObserver(
@@ -74,28 +80,43 @@ final class PointerFollower {
         }
         dockObserver = nil
         dockItemChoice = nil
+        modifiers = []
         rule = PointerFollowRule()
     }
 
-    /// An app was activated. During a Space change WindowServer activates an
-    /// app of the new Space by itself; then the pointer follows only when
-    /// the user chose the app: `userChose` (an app shortcut), or a click in
-    /// the Dock or Mission Control.
-    func appActivated(_ app: NSRunningApplication, duringSpaceChange: Bool, userChose: Bool = false,
-                      afterClose: Bool = false) {
+    /// A key went down, or a modifier key went down or up.
+    private func keyEvent(isKeyDown: Bool, modifiers new: NSEvent.ModifierFlags) {
+        let pressed = isKeyDown || !new.isSubset(of: modifiers)
+        modifiers = new
+        if pressed { rule.record(.key) }
+    }
+
+    /// Whether WindowServer reports other current Spaces than the last
+    /// `activeSpaceDidChange`: an activation or focus change can arrive
+    /// before the announcement. Set by `AppModel`.
+    var spaceIsChanging: () -> Bool = { false }
+
+    /// `activeSpaceDidChange` was posted.
+    func spaceChanged() {
+        guard isRunning else { return }
+        rule.recordSpaceChange(dock: Self.dockPID())
+    }
+
+    /// An app shortcut chose `pid`; the pointer follows it through the Space
+    /// change.
+    func appShortcutChose(_ pid: pid_t) {
+        guard isRunning else { return }
+        rule.record(.appShortcut(pid: pid))
+    }
+
+    /// An app was activated; its focused window may not have changed.
+    /// `afterClose`: the active app quit or was hidden.
+    func appActivated(_ app: NSRunningApplication, afterClose: Bool = false) {
         guard isRunning else { return }
         let pid = app.processIdentifier
         // An observer that failed while the app was launching gets another try.
         observe(pid)
-        if afterClose {
-            rule.record(.appClosed)
-            log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated after the active app quit or was hidden")
-            return
-        }
-        if duringSpaceChange, !userChose, !rule.lastInputWasClick(on: Self.dockPID()) {
-            log.info("pointer stays: \(app.localizedName ?? "?", privacy: .public) activated by the Space change")
-            return
-        }
+        if afterClose { rule.record(.appClosed) }
         followFocusedWindow(of: pid)
     }
 
@@ -167,8 +188,15 @@ final class PointerFollower {
         if NSEvent.pressedMouseButtons != 0, let point = CGEvent(source: nil)?.location {
             recordClick(at: point, source: "button down")
         }
+        if spaceIsChanging() { rule.recordSpaceChange(dock: Self.dockPID()) }
         guard rule.follows(focusIn: pid) else {
-            log.info("pointer stays: \(name, privacy: .public) got the focus after a click on it")
+            let reason = switch rule.lastInput {
+            case .appClosed: "the active app quit or was hidden"
+            case .spaceChanged: "the Space changed"
+            case .appShortcut: "an app shortcut chose another app"
+            default: "a click on it"
+            }
+            log.info("pointer stays: \(name, privacy: .public) got the focus after \(reason, privacy: .public)")
             return
         }
         guard let frame = Self.frame(of: window) else { return }

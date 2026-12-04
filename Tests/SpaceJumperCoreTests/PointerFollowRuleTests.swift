@@ -49,4 +49,34 @@ import Testing
         rule.record(.key)
         #expect(rule.follows(focusIn: 7))
     }
+
+    /// ⌃→ or a swipe: WindowServer activates an app of the new Space, which
+    /// does not get the pointer.
+    @Test func staysAfterASpaceChange() {
+        var rule = PointerFollowRule()
+        rule.record(.key)
+        rule.recordSpaceChange(dock: 90)
+        #expect(!rule.follows(focusIn: 7))
+        rule.record(.click(pid: 90))
+        #expect(rule.follows(focusIn: 7))
+    }
+
+    /// A click in Mission Control on a window of another Space: the Space
+    /// change keeps the click.
+    @Test func aClickOnTheDockOutlastsTheSpaceChange() {
+        var rule = PointerFollowRule()
+        rule.record(.click(pid: 90))
+        rule.recordSpaceChange(dock: 90)
+        #expect(rule.follows(focusIn: 7))
+    }
+
+    /// An app shortcut to an app on another Space: the pointer follows that
+    /// app, not the one WindowServer activates during the change.
+    @Test func anAppShortcutChoosesItsApp() {
+        var rule = PointerFollowRule()
+        rule.record(.appShortcut(pid: 7))
+        rule.recordSpaceChange(dock: 90)
+        #expect(rule.follows(focusIn: 7))
+        #expect(!rule.follows(focusIn: 8))
+    }
 }

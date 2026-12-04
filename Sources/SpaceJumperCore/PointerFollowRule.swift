@@ -5,7 +5,8 @@ import Foundation
 /// click on a window of an app, a window of that app that gets the focus does
 /// not get the pointer, however much later; after a key press, or a click on
 /// another app (the Dock, Mission Control), it does. When the active app quits
-/// or is hidden, the app macOS activates next does not get the pointer either.
+/// or is hidden, or the Space changes, the app macOS activates next does not
+/// get the pointer either.
 public struct PointerFollowRule: Equatable, Sendable {
     public enum Input: Equatable, Sendable {
         /// A mouse button went down on a window of this process (nil: no
@@ -15,6 +16,11 @@ public struct PointerFollowRule: Equatable, Sendable {
         case key
         /// The active app quit or was hidden, and macOS activated another app.
         case appClosed
+        /// The Space changed, and WindowServer activated an app of the new
+        /// Space by itself.
+        case spaceChanged
+        /// An app shortcut chose this app.
+        case appShortcut(pid: Int32)
     }
 
     public private(set) var lastInput: Input?
@@ -25,13 +31,30 @@ public struct PointerFollowRule: Equatable, Sendable {
         lastInput = input
     }
 
+    /// Records a Space change, unless the user chose an app that the change
+    /// leads to: with a click on the Dock (its bar, Mission Control) or an
+    /// app shortcut. That choice still decides.
+    public mutating func recordSpaceChange(dock: Int32?) {
+        switch lastInput {
+        case .appShortcut: return
+        case .click(let pid) where pid != nil && pid == dock: return
+        default: lastInput = .spaceChanged
+        }
+    }
+
     /// Whether the pointer moves to a window of `pid` that got the focus: not
-    /// when the last input was a click on a window of the same app, or when
-    /// the active app quit or was hidden. Comparing apps, not windows: a click
-    /// on the desktop hits Finder's desktop window, and the focus goes to a
-    /// Finder window.
+    /// when the last input was a click on a window of the same app, when the
+    /// active app quit or was hidden, or when the Space changed; after an app
+    /// shortcut, only to the app it chose. Comparing apps, not windows: a
+    /// click on the desktop hits Finder's desktop window, and the focus goes
+    /// to a Finder window.
     public func follows(focusIn pid: Int32) -> Bool {
-        lastInput != .click(pid: pid) && lastInput != .appClosed
+        switch lastInput {
+        case .click(let clicked): clicked != pid
+        case .appClosed, .spaceChanged: false
+        case .appShortcut(let chosen): chosen == pid
+        case .key, nil: true
+        }
     }
 
     /// Whether the last input was a click on a window of `pid`.

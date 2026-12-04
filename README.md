@@ -158,6 +158,10 @@ Not yet tested:
    turn them off.
 6. To start SpaceJumper when you log in, turn on Open at Login in its Settings.
 
+With [Homebrew](https://brew.sh), `brew install --cask alberti42/tap/spacejumper`
+does steps 1 and 2. `brew uninstall --zap spacejumper` also removes SpaceJumper's
+settings.
+
 The app is signed with a Developer ID and notarized by Apple. To check where a
 downloaded ZIP was built:
 

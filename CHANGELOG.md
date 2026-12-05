@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - App shortcuts no longer share one choice of modifier keys: the "Modifier keys" menu of Settings → Apps is removed, and each shortcut keeps the modifier keys and letter it had.
 - App shortcuts bring the app forward again, once, when macOS gives the focus to another app during the switch, until you press a key or click; before, for 0.1 s after macOS announced the change. This needs Accessibility access too.
 
+### Fixed
+
+- An app shortcut pressed while its app is active but has no window on screen (the window was closed or minimized) now opens a window or brings the minimized one back, as a click on the app's Dock icon does. Before, it did nothing.
+
 ## [0.8.0] - 2026-11-14
 
 ### Changed

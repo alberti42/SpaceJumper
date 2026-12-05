@@ -396,6 +396,9 @@ final class AppModel: ObservableObject {
     /// app sends it the reopen event that a click on its Dock icon sends: the
     /// app is activated and opens a window if it has none. An app that is not
     /// open is launched; a hidden app is shown and left to the Dock, as with ⌘Tab.
+    /// A second press while the app is active does nothing, unless the app has
+    /// no window on screen (its window closed or minimized): then it gets the
+    /// reopen event too, as from a Dock click.
     private func jump(toApp bundleIdentifier: String) {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).first else {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
@@ -407,7 +410,7 @@ final class AppModel: ObservableObject {
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
             return
         }
-        guard !app.isActive else { return }
+        guard !app.isActive || !Self.hasWindowOnScreen(app.processIdentifier) else { return }
         pointerFollower.appShortcutChose(app.processIdentifier)
         if !app.isHidden, let switcher { follow(app, switcher) }
         guard let url = app.bundleURL else {
@@ -417,6 +420,17 @@ final class AppModel: ObservableObject {
         }
         log.info("reopen \(bundleIdentifier, privacy: .public)")
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    /// Whether the process has a normal window (layer 0) on screen, on the
+    /// current Space; minimized windows are not on screen.
+    private static func hasWindowOnScreen(_ pid: pid_t) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return windows.contains {
+            ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && ($0[kCGWindowLayer as String] as? Int) == 0
+                && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
+        }
     }
 
     /// Asks for an app and adds a shortcut for it: ⌃⌘ and a free letter,

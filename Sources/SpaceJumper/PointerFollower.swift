@@ -319,8 +319,9 @@ final class PointerFollower {
     /// Accessibility element there, which hit-tests as the click does. The
     /// window list cannot tell which windows let clicks through: LanguageTool
     /// keeps a window of screen size in layer 3, alpha 1, in front of normal
-    /// windows, and every click counted as a click on it (2026-12-04). The
-    /// window list remains for apps that do not answer.
+    /// windows, and every click counted as a click on it (2026-12-04). A
+    /// click whose app does not answer counts as a click on no app; the window
+    /// list was the fallback until 2026-12-05 and had the same flaw.
     /// Also the app's URL when the element is an app's Dock item.
     private static func clickedApp(at point: CGPoint) -> (pid: Int32?, dockItemURL: URL?) {
         var element: AXUIElement?
@@ -328,7 +329,10 @@ final class PointerFollower {
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y),
                                                &element) == .success,
               let element, AXUIElementGetPid(element, &pid) == .success
-        else { return (owner(at: point), nil) }
+        else {
+            log.debug("pointer rule: no app answered for the click at \(Int(point.x)), \(Int(point.y))")
+            return (nil, nil)
+        }
         var subrole: CFTypeRef?
         var url: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole) == .success,
@@ -351,23 +355,6 @@ final class PointerFollower {
             else { return false }
             return DockExposeView(topLevelIdentifiers: [identifier as? String ?? ""]) != .none
         }
-    }
-
-    /// The process whose window is frontmost at `point` (see
-    /// `ScreenWindow.owner`). Desktop elements count: a click on the desktop
-    /// lands on Finder's desktop window.
-    private static func owner(at point: CGPoint) -> Int32? {
-        let info = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-        let windows = info.compactMap { window -> ScreenWindow? in
-            guard let pid = window[kCGWindowOwnerPID as String] as? Int32,
-                  let layer = window[kCGWindowLayer as String] as? Int,
-                  let bounds = (window[kCGWindowBounds as String] as? NSDictionary)
-                      .flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) })
-            else { return nil }
-            return ScreenWindow(pid: pid, layer: layer, frame: bounds,
-                                alpha: (window[kCGWindowAlpha as String] as? Double) ?? 1)
-        }
-        return ScreenWindow.owner(at: point, in: windows)
     }
 
     private static func dockPID() -> Int32? {

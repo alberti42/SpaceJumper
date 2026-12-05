@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// One window of an app in a layer that `countsLayer` accepts, as
@@ -25,30 +24,6 @@ public struct AppWindow: Equatable, Sendable {
         self.id = id
         self.spaces = spaces
         self.isShown = isShown
-    }
-}
-
-/// A window on screen, as `CGWindowListCopyWindowInfo` lists it.
-public struct ScreenWindow: Equatable, Sendable {
-    public let pid: Int32
-    public let layer: Int
-    /// In global display coordinates (origin at the top left of the main
-    /// display, y down), as `kCGWindowBounds` gives them.
-    public let frame: CGRect
-    public let alpha: Double
-
-    public init(pid: Int32, layer: Int, frame: CGRect, alpha: Double = 1) {
-        self.pid = pid
-        self.layer = layer
-        self.frame = frame
-        self.alpha = alpha
-    }
-
-    /// The process that owns the frontmost window at `point`, which received
-    /// a click there. `windows` is in front-to-back order; invisible windows
-    /// (alpha 0) do not take clicks and are skipped.
-    public static func owner(at point: CGPoint, in windows: [ScreenWindow]) -> Int32? {
-        windows.first { $0.alpha > 0 && $0.frame.contains(point) }?.pid
     }
 }
 

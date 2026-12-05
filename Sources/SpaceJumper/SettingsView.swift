@@ -24,7 +24,7 @@ struct SettingsView: View {
 private struct SpacesPane: View {
     @ObservedObject var model: AppModel
 
-    private var prefix: String { model.modifierPrefix.symbols }
+    private var prefix: String { KeyCombination.symbols(model.spaceModifiers) }
 
     var body: some View {
         Form {
@@ -73,10 +73,22 @@ private struct SpacesPane: View {
             }
 
             Section {
-                Picker("Modifier keys", selection: $model.modifierPrefix) {
-                    ForEach(ModifierPrefix.allCases, id: \.self) { prefix in
-                        Text(prefix.symbols).tag(prefix)
-                    }
+                LabeledContent {
+                    ModifierField(modifiers: model.spaceModifiers) { model.setSpaceModifiers($0) }
+                        .frame(width: 130, height: 22)
+                } label: {
+                    Text("Modifier keys")
+                    Text("For ← → and 1 … 9. Click the field, hold the modifier keys, then let go.")
+                }
+                if let refusal = model.spaceModifiersRefusal {
+                    Label(refusal, systemImage: "exclamationmark.triangle")
+                }
+                if let problem = SpaceModifiers.problem(model.spaceModifiers) {
+                    Label(problem == .commandAlone
+                          ? "With ⌘ alone, the shortcuts take keys from every app: ⌘← ⌘→ go to the start and end of a line, and ⌘1 … ⌘9 switch tabs in many apps."
+                          : "With ⌥ alone, the shortcuts take keys from every app: ⌥← ⌥→ move by word, and ⌥1 … ⌥9 type characters (⌥2 types ™).",
+                          systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
                 }
                 Toggle(isOn: $model.arrowKeysEnabled) {
                     Text("Move between Spaces")

@@ -28,11 +28,40 @@ struct ShortcutField: NSViewRepresentable {
     }
 }
 
+/// A field that records modifier keys alone, for the Space shortcuts: click
+/// it, hold the modifiers, let go. It records every modifier held at once
+/// since the first one went down; Esc cancels. Modifiers without ⌃, ⌥ or ⌘
+/// are not recorded. `onRecord` returns why it refuses a set, or nil; the
+/// caller shows the reason.
+struct ModifierField: NSViewRepresentable {
+    let modifiers: Int
+    let onRecord: (Int) -> String?
+
+    func makeNSView(context: Context) -> ShortcutRecorderView {
+        let view = ShortcutRecorderView()
+        view.recordsModifiersOnly = true
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: ShortcutRecorderView, context: Context) {
+        view.modifiers = modifiers
+        view.onRecordModifiers = onRecord
+    }
+}
+
 final class ShortcutRecorderView: NSView {
     var keys: KeyCombination? { didSet { if keys != oldValue { needsDisplay = true } } }
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
     var onRecord: (KeyCombination) -> Void = { _ in }
+
+    /// Records modifier keys alone (`ModifierField`).
+    var recordsModifiersOnly = false
+    var modifiers = 0 { didSet { if modifiers != oldValue { needsDisplay = true } } }
+    var onRecordModifiers: (Int) -> String? = { _ in nil }
+    /// Every modifier held since the first went down, while recording modifiers.
+    private var peak = 0
 
     private var isRecording = false { didSet { needsDisplay = true } }
     /// The modifiers held while recording, Carbon's.
@@ -51,6 +80,7 @@ final class ShortcutRecorderView: NSView {
 
     private func begin() {
         held = 0
+        peak = 0
         hint = nil
         isRecording = true
         onBegin()
@@ -94,6 +124,26 @@ final class ShortcutRecorderView: NSView {
     override func flagsChanged(with event: NSEvent) {
         guard isRecording else { return super.flagsChanged(with: event) }
         held = Self.carbonModifiers(event.modifierFlags)
+        guard recordsModifiersOnly else { return }
+        if held != 0 {
+            if peak == 0 { hint = nil }
+            peak |= held
+            return
+        }
+        // All modifiers released: record what was held.
+        let recorded = peak
+        peak = 0
+        guard recorded != 0 else { return }
+        if recorded & (controlKey | optionKey | cmdKey) == 0 {
+            hint = "Add ⌃, ⌥ or ⌘"
+            NSSound.beep()
+        } else if onRecordModifiers(recorded) != nil {
+            // The reason is shown below the field; it is too long for it.
+            hint = "Not recorded"
+            NSSound.beep()
+        } else {
+            window?.makeFirstResponder(nil)
+        }
     }
 
     private func handle(_ event: NSEvent) {
@@ -102,6 +152,12 @@ final class ShortcutRecorderView: NSView {
         let modifiers = Self.carbonModifiers(event.modifierFlags)
         if keyCode == kVK_Escape && modifiers == 0 {
             window?.makeFirstResponder(nil)
+            return
+        }
+        if recordsModifiersOnly {
+            hint = "Modifier keys only"
+            peak = 0
+            NSSound.beep()
             return
         }
         let recorded = KeyCombination.make(keyCode: keyCode, modifiers: modifiers,
@@ -134,8 +190,12 @@ final class ShortcutRecorderView: NSView {
         let text: String
         let color: NSColor
         if isRecording {
-            text = hint ?? (held != 0 ? KeyCombination.symbols(held) : "Type shortcut")
+            let prompt = recordsModifiersOnly ? "Hold modifier keys" : "Type shortcut"
+            text = hint ?? (held != 0 ? KeyCombination.symbols(held) : prompt)
             color = held != 0 && hint == nil ? .labelColor : .secondaryLabelColor
+        } else if recordsModifiersOnly {
+            text = KeyCombination.symbols(modifiers)
+            color = .labelColor
         } else {
             text = keys?.name ?? "Click to record"
             color = keys == nil ? .secondaryLabelColor : .labelColor

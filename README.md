@@ -61,8 +61,10 @@ you set it.
 
 - **Keyboard shortcuts**: the modifier keys you choose in Settings, followed by
   ← or → to move one Space, or by 1 … 9 to go to the Space with that number. The modifier
-  keys are ⌃ (the default, as in macOS's own Mission Control shortcuts), ⌃⌥,
-  ⌃⌘, ⌥⌘ or ⌃⌥⌘, the same for both groups. Either group can be switched off.
+  keys are ⌃ by default, as in macOS's own Mission Control shortcuts; to
+  change them, click the field in Settings → Spaces and hold any set of ⌃ ⌥
+  ⇧ ⌘ that includes ⌃, ⌥ or ⌘. Both groups use the same modifier keys.
+  Either group can be switched off.
 - **Previous Space**: a shortcut you record in Settings → Spaces goes back
   to the last Space where you clicked or typed, on the display under the
   pointer; Spaces you only swiped or switched through do not count (this

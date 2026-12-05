@@ -15,7 +15,10 @@ enum ShortcutTarget: Hashable {
 @MainActor
 final class AppModel: ObservableObject {
     private enum Key {
+        /// Up to 2026-12-06, the Space shortcuts' modifiers as a menu choice
+        /// (`ModifierPrefix`); read when `spaceModifiers` is not set.
         static let modifierPrefix = "modifierPrefix"
+        static let spaceModifiers = "spaceModifiers"
         static let arrowKeys = "arrowKeysEnabled"
         static let desktopKeys = "desktopKeysEnabled"
         static let swipes = "swipesEnabled"
@@ -57,9 +60,12 @@ final class AppModel: ObservableObject {
     /// The macOS settings the Settings window reports.
     @Published private(set) var macOSSettings = MacOSSettings()
 
-    @Published var modifierPrefix: ModifierPrefix {
-        didSet { UserDefaults.standard.set(modifierPrefix.rawValue, forKey: Key.modifierPrefix); registerHotKeys() }
+    /// The modifier keys of ← → and 1–9 (Carbon's), recorded in Settings.
+    @Published private(set) var spaceModifiers: Int {
+        didSet { UserDefaults.standard.set(spaceModifiers, forKey: Key.spaceModifiers); registerHotKeys() }
     }
+    /// Why the modifiers just recorded were refused.
+    @Published private(set) var spaceModifiersRefusal: String?
     @Published var arrowKeysEnabled: Bool {
         didSet { UserDefaults.standard.set(arrowKeysEnabled, forKey: Key.arrowKeys); registerHotKeys() }
     }
@@ -212,14 +218,14 @@ final class AppModel: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        defaults.register(defaults: [Key.modifierPrefix: ModifierPrefix.default.rawValue,
-                                     Key.arrowKeys: true, Key.desktopKeys: true, Key.swipes: true,
+        defaults.register(defaults: [Key.arrowKeys: true, Key.desktopKeys: true, Key.swipes: true,
                                      Key.wrapsAround: false, Key.switchesOnActivation: false,
                                      Key.pointerFollowsActivation: false,
                                      Key.animationDuration: 0, Key.followsReduceMotion: true,
                                      Key.menuBarShowsSpaceName: false, Key.menuBarRevealsSooner: false,
                                      Key.menuBarRevealWait: 0])
-        modifierPrefix = ModifierPrefix(rawValue: defaults.string(forKey: Key.modifierPrefix) ?? "") ?? .default
+        spaceModifiers = SpaceModifiers.stored(modifiers: defaults.object(forKey: Key.spaceModifiers) as? Int,
+                                               legacyPrefix: defaults.string(forKey: Key.modifierPrefix))
         arrowKeysEnabled = defaults.bool(forKey: Key.arrowKeys)
         desktopKeysEnabled = defaults.bool(forKey: Key.desktopKeys)
         swipesEnabled = defaults.bool(forKey: Key.swipes)
@@ -473,7 +479,7 @@ final class AppModel: ObservableObject {
               !appShortcuts.contains(where: { $0.bundleIdentifier == identifier })
         else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        let spaceBindings = HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled,
+        let spaceBindings = HotKeyBinding.enabled(modifiers: spaceModifiers, arrowKeys: arrowKeysEnabled,
                                                   desktopKeys: desktopKeysEnabled)
         var taken = appShortcuts
         var keys = AppShortcut.suggestedKeys(for: name, taken: taken)
@@ -523,6 +529,27 @@ final class AppModel: ObservableObject {
         registerHotKeys()
     }
 
+    /// Sets the modifier keys of the Space shortcuts, unless a recorded
+    /// shortcut (an app's, the previous Space's) would then share keys with
+    /// one of them. Returns the reason for a refusal, also published in
+    /// `spaceModifiersRefusal`.
+    func setSpaceModifiers(_ modifiers: Int) -> String? {
+        let bindings = HotKeyBinding.enabled(modifiers: modifiers, arrowKeys: arrowKeysEnabled,
+                                             desktopKeys: desktopKeysEnabled)
+        var refusal: String?
+        if SpaceModifiers.problem(modifiers) == .needsModifier {
+            refusal = "The Space shortcuts need ⌃, ⌥ or ⌘."
+        } else if let other = otherShortcuts(than: nil).first(where: {
+            RecordedShortcut.user(of: $0.keys, among: [], spaceBindings: bindings,
+                                  keyCode: KeyboardLayout.keyCode(for:)) != nil
+        }) {
+            refusal = "\(KeyCombination.symbols(modifiers)) not recorded: \(other.keys.name) is already the shortcut of \(other.name)."
+        }
+        spaceModifiersRefusal = refusal
+        if refusal == nil, modifiers != spaceModifiers { spaceModifiers = modifiers }
+        return refusal
+    }
+
     /// The recorded shortcut of `target`.
     func recorded(_ target: ShortcutTarget) -> RecordedShortcut? {
         switch target {
@@ -550,7 +577,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Every recorded shortcut except `target`'s, by name.
-    private func otherShortcuts(than target: ShortcutTarget) -> [(name: String, keys: KeyCombination)] {
+    private func otherShortcuts(than target: ShortcutTarget?) -> [(name: String, keys: KeyCombination)] {
         var others = appShortcuts.filter { target != .app($0.bundleIdentifier) }.map { ($0.name, $0.keys) }
         if target != .previousSpace, let previousSpaceShortcut {
             others.append(("Go to the previous Space", previousSpaceShortcut.keys))
@@ -566,7 +593,7 @@ final class AppModel: ObservableObject {
         if case .app(let identifier) = target, !appShortcuts.contains(where: { $0.bundleIdentifier == identifier }) {
             return false
         }
-        let spaceBindings = HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled,
+        let spaceBindings = HotKeyBinding.enabled(modifiers: spaceModifiers, arrowKeys: arrowKeysEnabled,
                                                   desktopKeys: desktopKeysEnabled)
         if let user = RecordedShortcut.user(of: keys, among: otherShortcuts(than: target), spaceBindings: spaceBindings,
                                             keyCode: KeyboardLayout.keyCode(for:)) {
@@ -630,7 +657,7 @@ final class AppModel: ObservableObject {
 
     /// The shortcuts registered with `RegisterEventHotKey`.
     private var hotKeyBindings: [HotKeyBinding] {
-        HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled, desktopKeys: desktopKeysEnabled)
+        HotKeyBinding.enabled(modifiers: spaceModifiers, arrowKeys: arrowKeysEnabled, desktopKeys: desktopKeysEnabled)
             + HotKeyBinding.previousSpace(previousSpaceShortcut, registration: .hotKey, keyCode: KeyboardLayout.keyCode(for:))
             + HotKeyBinding.appKeys(appShortcuts, registration: .hotKey, keyCode: KeyboardLayout.keyCode(for:))
     }
@@ -859,7 +886,7 @@ final class AppModel: ObservableObject {
         let duration = animationMilliseconds == 0 ? "off"
             : "\(animationMilliseconds) ms, \(macOSSettings.transition(followingReduceMotion: followsReduceMotion) == .crossFade ? "cross-fade (Reduce motion on)" : "slide")"
         d.settings = [
-            .init("Modifier keys", modifierPrefix.symbols),
+            .init("Modifier keys", KeyCombination.symbols(spaceModifiers)),
             .init("Move between Spaces", arrowKeysEnabled ? "on" : "off"),
             .init("Go to a Space by number", desktopKeysEnabled ? "on" : "off"),
             .init("Numbering", spaceNumbering.title),

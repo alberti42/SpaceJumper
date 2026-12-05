@@ -61,3 +61,31 @@ import Testing
         #expect(ModifierPrefix.controlOptionCommand.eventFlags == 0x1C0000)
     }
 }
+
+@Suite struct SpaceModifiersTests {
+    @Test func problems() {
+        #expect(SpaceModifiers.problem(0) == .needsModifier)
+        #expect(SpaceModifiers.problem(shiftKey) == .needsModifier)
+        #expect(SpaceModifiers.problem(controlKey) == nil)
+        #expect(SpaceModifiers.problem(controlKey | shiftKey) == nil)
+        #expect(SpaceModifiers.problem(cmdKey) == .commandAlone)
+        #expect(SpaceModifiers.problem(cmdKey | shiftKey) == .commandAlone)
+        #expect(SpaceModifiers.problem(optionKey) == .optionAlone)
+        #expect(SpaceModifiers.problem(optionKey | cmdKey) == nil)
+    }
+
+    @Test func readsTheStoredSetting() {
+        #expect(SpaceModifiers.stored(modifiers: controlKey | shiftKey, legacyPrefix: "controlOption") == controlKey | shiftKey)
+        #expect(SpaceModifiers.stored(modifiers: nil, legacyPrefix: "controlOption") == controlKey | optionKey)
+        #expect(SpaceModifiers.stored(modifiers: nil, legacyPrefix: nil) == controlKey)
+        #expect(SpaceModifiers.stored(modifiers: shiftKey, legacyPrefix: nil) == controlKey)
+    }
+
+    @Test func bindingsCarryAnyModifiers() {
+        let bindings = HotKeyBinding.enabled(modifiers: controlKey | shiftKey, arrowKeys: true, desktopKeys: true)
+        #expect(bindings.count == 11)
+        #expect(bindings.first?.name == "⌃⇧←")
+        #expect(bindings.last?.name == "⌃⇧9")
+        #expect(bindings.allSatisfy { $0.modifiers == controlKey | shiftKey })
+    }
+}

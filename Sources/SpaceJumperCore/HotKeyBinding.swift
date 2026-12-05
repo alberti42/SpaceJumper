@@ -41,18 +41,24 @@ public struct HotKeyBinding: Equatable, Sendable {
     static let digitKeyCodes = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
                                 kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
 
-    /// Prefix-← and prefix-→.
-    public static func arrowKeys(_ prefix: ModifierPrefix) -> [HotKeyBinding] {
-        [HotKeyBinding(name: "\(prefix.symbols)←", keyCode: kVK_LeftArrow, modifiers: prefix.carbonModifiers, action: .move(.left)),
-         HotKeyBinding(name: "\(prefix.symbols)→", keyCode: kVK_RightArrow, modifiers: prefix.carbonModifiers, action: .move(.right))]
+    /// Modifiers-← and modifiers-→.
+    public static func arrowKeys(modifiers: Int) -> [HotKeyBinding] {
+        let symbols = KeyCombination.symbols(modifiers)
+        return [HotKeyBinding(name: "\(symbols)←", keyCode: kVK_LeftArrow, modifiers: modifiers, action: .move(.left)),
+                HotKeyBinding(name: "\(symbols)→", keyCode: kVK_RightArrow, modifiers: modifiers, action: .move(.right))]
     }
 
-    /// Prefix-1 … prefix-9.
-    public static func desktopKeys(_ prefix: ModifierPrefix) -> [HotKeyBinding] {
-        digitKeyCodes.enumerated().map { index, keyCode in
-            HotKeyBinding(name: "\(prefix.symbols)\(index + 1)", keyCode: keyCode, modifiers: prefix.carbonModifiers, action: .desktop(index + 1))
+    public static func arrowKeys(_ prefix: ModifierPrefix) -> [HotKeyBinding] { arrowKeys(modifiers: prefix.carbonModifiers) }
+
+    /// Modifiers-1 … modifiers-9.
+    public static func desktopKeys(modifiers: Int) -> [HotKeyBinding] {
+        let symbols = KeyCombination.symbols(modifiers)
+        return digitKeyCodes.enumerated().map { index, keyCode in
+            HotKeyBinding(name: "\(symbols)\(index + 1)", keyCode: keyCode, modifiers: modifiers, action: .desktop(index + 1))
         }
     }
+
+    public static func desktopKeys(_ prefix: ModifierPrefix) -> [HotKeyBinding] { desktopKeys(modifiers: prefix.carbonModifiers) }
 
     /// The bindings of the app shortcuts SpaceJumper registers with
     /// `RegisterEventHotKey` (`registration` `.hotKey`), or of those it takes
@@ -78,7 +84,11 @@ public struct HotKeyBinding: Equatable, Sendable {
     }
 
     /// The bindings for the groups the user has switched on.
+    public static func enabled(modifiers: Int, arrowKeys arrows: Bool, desktopKeys desktops: Bool) -> [HotKeyBinding] {
+        (arrows ? arrowKeys(modifiers: modifiers) : []) + (desktops ? desktopKeys(modifiers: modifiers) : [])
+    }
+
     public static func enabled(prefix: ModifierPrefix, arrowKeys arrows: Bool, desktopKeys desktops: Bool) -> [HotKeyBinding] {
-        (arrows ? arrowKeys(prefix) : []) + (desktops ? desktopKeys(prefix) : [])
+        enabled(modifiers: prefix.carbonModifiers, arrowKeys: arrows, desktopKeys: desktops)
     }
 }

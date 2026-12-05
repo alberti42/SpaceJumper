@@ -64,8 +64,9 @@ you set it.
   keys are ⌃ (the default, as in macOS's own Mission Control shortcuts), ⌃⌥,
   ⌃⌘, ⌥⌘ or ⌃⌥⌘, the same for both groups. Either group can be switched off.
 - **Previous Space**: a shortcut you record in Settings → Spaces goes back
-  to the Space you were on before, on the display under the pointer; pressed
-  again, it returns. It has no keys until you record some, and it gets the
+  to the last Space where you clicked or typed, on the display under the
+  pointer; Spaces you only swiped or switched through do not count (this
+  needs Accessibility access). Pressed again, it returns. It has no keys until you record some, and it gets the
   same check against other apps as the app shortcuts.
 - **App shortcuts**: in Settings → Apps, give an app a shortcut (⌃⌘M for
   MailMate, for example) that switches to the Space with the app's frontmost
@@ -202,6 +203,8 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
   SpaceJumper tells that apart from your choice by whether you pressed a key
   or clicked since the change. App shortcuts use it too, to bring the app
   forward again when macOS gives the focus to another app during the switch.
+  The previous-Space shortcut uses it to tell the Spaces where you clicked
+  or typed from those you only passed through.
 - App shortcuts use Accessibility access in three more ways. While you record
   a shortcut, SpaceJumper switches off every app's global shortcuts, so that
   the keys reach the field. After you record one, it presses the combination

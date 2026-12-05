@@ -27,6 +27,10 @@ public final class SpaceSwitcher {
     /// Whether an animated switch slides or cross-fades.
     public var transition: Transition = .slide
 
+    /// The count of the user's clicks and key presses, for the history of
+    /// `goToPreviousSpace` (see `SpaceHistory`); nil when not known.
+    public var userInput: () -> UInt64? = { nil }
+
     private let server: SpaceServer
     private let now: () -> Date
     private let animator: SlideAnimator
@@ -100,12 +104,15 @@ public final class SpaceSwitcher {
 
     /// Goes back to the Space the active display showed before its current
     /// one. Returns the Space switched to, or nil when there is none or it no
-    /// longer exists. Pressed again, it returns to where it came from.
+    /// longer exists. The Space it leaves becomes the previous one, visited or
+    /// not, so pressed again it returns: the shortcut toggles between two
+    /// Spaces, as `cd -` does.
     @discardableResult
     public func goToPreviousSpace() -> UInt64? {
         guard let display = activeDisplay(), let target = history.previous(on: display.identifier),
               display.spaces.contains(where: { $0.id == target })
         else { return nil }
+        history.note(target, on: display.identifier, input: userInput(), leavingCounts: true)
         switchTo(target, on: display)
         return target
     }
@@ -117,7 +124,7 @@ public final class SpaceSwitcher {
     /// reporting the old one shortly after does not count as a change back.
     public func noteSpaces() {
         for display in displays() {
-            history.note(currentSpace(of: display), on: display.identifier)
+            history.note(currentSpace(of: display), on: display.identifier, input: userInput())
         }
     }
 
@@ -150,8 +157,9 @@ public final class SpaceSwitcher {
         let current = currentSpace(of: display)
         guard space != current else { return }
         log.info("switch \(current, privacy: .public) -> \(space, privacy: .public) on \(display.identifier, privacy: .public)")
-        history.note(current, on: display.identifier)
-        history.note(space, on: display.identifier)
+        let input = userInput()
+        history.note(current, on: display.identifier, input: input)
+        history.note(space, on: display.identifier, input: input)
         let others = display.spaces.map(\.id).filter { $0 != space }
         guard animationDuration > 0 else {
             server.showSpaces([space])

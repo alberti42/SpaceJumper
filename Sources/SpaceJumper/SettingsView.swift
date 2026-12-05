@@ -104,9 +104,16 @@ private struct SpacesPane: View {
                     }
                 } label: {
                     Text("Go to the previous Space")
-                    Text("Back to the Space you were on before, on the display under the pointer; pressed again, it returns. Click the field and press keys to set it.")
+                    Text("Back to the last Space where you clicked or typed, on the display under the pointer; Spaces you only swiped or switched through do not count. Pressed again, it returns. Click the field and press keys to set it.")
                 }
                 ShortcutStatus(model: model, target: .previousSpace, shortcut: model.previousSpaceShortcut)
+                if model.inputNeedsAccess, model.previousSpaceShortcut != nil {
+                    HStack {
+                        Label("Without Accessibility access, SpaceJumper cannot see clicks and key presses, and every Space you pass through counts.", systemImage: "exclamationmark.triangle")
+                        Spacer()
+                        Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
+                    }
+                }
                 Picker(selection: $model.spaceNumbering) {
                     ForEach(SpaceNumbering.allCases, id: \.self) { numbering in
                         Text(numbering.title).tag(numbering)

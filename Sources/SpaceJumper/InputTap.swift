@@ -14,7 +14,8 @@ import SpaceJumperCore
 /// input. Needs Accessibility.
 ///
 /// Users: `AppModel` compares `inputCount` before and after a Space change
-/// (⌘Tab switch); `PointerFollower` takes the events in order.
+/// (⌘Tab switch); `PointerFollower` takes the events in order;
+/// `SpaceSwitcher` reads `clicksAndKeys` for the previous-Space history.
 final class InputTap {
     enum Event {
         case mouseDown(CGPoint)
@@ -30,6 +31,9 @@ final class InputTap {
     private let lock = NSLock()
     private var pending: [Event] = []
     private var count: UInt64 = 0
+    /// Clicks and key presses without modifiers going down or key repeats,
+    /// less the presses of SpaceJumper's own hotkeys (`excuseKeyPress`).
+    private var workCount: UInt64 = 0
     private var listener: (() -> Void)?
     private var tap: CFMachPort?
     private var runLoop: CFRunLoop?
@@ -42,6 +46,23 @@ final class InputTap {
         lock.lock()
         defer { lock.unlock() }
         return count
+    }
+
+    /// How many times the user clicked or pressed a key (not a modifier, not
+    /// a repeat) since the tap started, without SpaceJumper's own hotkeys:
+    /// the input that makes a Space count as visited (`SpaceHistory`).
+    var clicksAndKeys: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return workCount
+    }
+
+    /// Takes back the key press of a SpaceJumper hotkey that just fired: the
+    /// tap counted it before the hotkey was matched.
+    func excuseKeyPress() {
+        lock.lock()
+        if workCount > 0 { workCount -= 1 }
+        lock.unlock()
     }
 
     var isRunning: Bool {
@@ -154,8 +175,14 @@ final class InputTap {
             recorded = .keyPress
         default: return
         }
+        let isWork = switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: true
+        case .keyDown: event.getIntegerValueField(.keyboardEventAutorepeat) == 0
+        default: false
+        }
         lock.lock()
         if case .leftMouseUp = recorded {} else { count += 1 }
+        if isWork { workCount += 1 }
         let listener = self.listener
         if listener != nil { pending.append(recorded) }
         lock.unlock()

@@ -390,24 +390,45 @@ private func makeAnimatedSwitcher(current: UInt64 = 1) -> (SpaceSwitcher, FakeSe
 }
 
 @Suite struct PreviousSpaceTests {
-    @Test func historyKeepsTheSpaceBeforeTheCurrentOne() {
+    @Test func withoutAnInputCountEverySpaceCounts() {
         var history = SpaceHistory()
-        history.note(1, on: "A")
+        history.note(1, on: "A", input: nil)
         #expect(history.previous(on: "A") == nil)
-        history.note(1, on: "A")
+        history.note(1, on: "A", input: nil)
         #expect(history.previous(on: "A") == nil)
-        history.note(475, on: "A")
+        history.note(475, on: "A", input: nil)
         #expect(history.previous(on: "A") == 1)
-        history.note(610, on: "A")
+        history.note(610, on: "A", input: nil)
         #expect(history.previous(on: "A") == 475)
+    }
+
+    /// Swiping from 1 through 475 and 600 to 610: only 1, where the user
+    /// typed, counts.
+    @Test func spacesPassedWithoutInputDoNotCount() {
+        var history = SpaceHistory()
+        history.note(1, on: "A", input: 5)
+        history.note(475, on: "A", input: 9) // typed on 1
+        history.note(600, on: "A", input: 9)
+        history.note(610, on: "A", input: 9)
+        #expect(history.previous(on: "A") == 1)
+        history.note(1, on: "A", input: 12) // typed on 610, went back
+        #expect(history.previous(on: "A") == 610)
+    }
+
+    /// The Space current at launch counts as visited: nothing is known about it.
+    @Test func theFirstSpaceCounts() {
+        var history = SpaceHistory()
+        history.note(1, on: "A", input: 5)
+        history.note(475, on: "A", input: 5)
+        #expect(history.previous(on: "A") == 1)
     }
 
     @Test func eachDisplayHasItsOwnHistory() {
         var history = SpaceHistory()
-        history.note(1, on: "A")
-        history.note(475, on: "A")
-        history.note(7, on: "B")
-        history.note(8, on: "B")
+        history.note(1, on: "A", input: nil)
+        history.note(475, on: "A", input: nil)
+        history.note(7, on: "B", input: nil)
+        history.note(8, on: "B", input: nil)
         #expect(history.previous(on: "A") == 1)
         #expect(history.previous(on: "B") == 7)
     }
@@ -450,6 +471,38 @@ private func makeAnimatedSwitcher(current: UInt64 = 1) -> (SpaceSwitcher, FakeSe
         server.displays = [display("A", current: 475, spaces: mainSpaces)]
         clock.advance(1)
         #expect(switcher.goToPreviousSpace() == 1)
+    }
+
+    @Test func shortcutsWithoutOtherInputCountAsOneJump() {
+        let (switcher, server, clock) = makeSwitcher(current: 1)
+        var input: UInt64 = 3
+        switcher.userInput = { input }
+        switcher.noteSpaces()
+        input = 4 // typed on 1
+        switcher.move(.right)
+        clock.advance(1)
+        server.displays = [display("A", current: 475, spaces: mainSpaces)]
+        switcher.move(.right)
+        clock.advance(1)
+        server.displays = [display("A", current: 600, spaces: mainSpaces)]
+        #expect(switcher.goToPreviousSpace() == 1)
+    }
+
+    /// Swiping to a Space and pressing the shortcut at once, without input
+    /// there, still toggles.
+    @Test func goingBackTogglesWithoutInput() {
+        let (switcher, server, clock) = makeSwitcher(current: 1)
+        let input: UInt64 = 3
+        switcher.userInput = { input }
+        switcher.noteSpaces()
+        server.displays = [display("A", current: 475, spaces: mainSpaces)] // a swipe, no input on 1 needed: first Space counts
+        switcher.noteSpaces()
+        server.displays = [display("A", current: 610, spaces: mainSpaces)] // another swipe, nothing done on 475
+        switcher.noteSpaces()
+        #expect(switcher.goToPreviousSpace() == 1)
+        server.displays = [display("A", current: 1, spaces: mainSpaces)]
+        clock.advance(1)
+        #expect(switcher.goToPreviousSpace() == 610)
     }
 
     @Test func aRemovedSpaceIsNotGoneBackTo() {

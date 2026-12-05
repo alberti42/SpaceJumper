@@ -101,6 +101,7 @@ final class AppModel: ObservableObject {
             UserDefaults.standard.set(previousSpaceShortcut.flatMap { try? JSONEncoder().encode($0) },
                                       forKey: Key.previousSpaceShortcut)
             registerHotKeys()
+            updateInputTap()
         }
     }
 
@@ -252,6 +253,7 @@ final class AppModel: ObservableObject {
             switcher?.wrapsAround = wrapsAround
             switcher?.numbering = spaceNumbering
             switcher?.animationDuration = Double(animationMilliseconds) / 1000
+            switcher?.userInput = { [inputTap] in inputTap.isRunning ? inputTap.clicksAndKeys : nil }
         } catch {
             switcher = nil
             loadError = "\(error)"
@@ -395,11 +397,13 @@ final class AppModel: ObservableObject {
     }
 
     /// Runs the input tap while the ⌘Tab switch or the pointer setting is on,
-    /// or an app shortcut exists, and Accessibility access is granted; and the
+    /// or an app shortcut or the previous-Space shortcut exists, and
+    /// Accessibility access is granted; and the
     /// pointer follower while its setting is on. Called again every 5 s until
     /// access is granted.
     private func updateInputTap() {
-        guard switchesOnActivation || pointerFollowsActivation || !appShortcuts.isEmpty else {
+        guard switchesOnActivation || pointerFollowsActivation || !appShortcuts.isEmpty
+                || previousSpaceShortcut != nil else {
             pointerFollower.stop()
             inputTap.stop()
             inputNeedsAccess = false
@@ -949,6 +953,9 @@ final class AppModel: ObservableObject {
             // not refuse keys another app holds; `ShortcutProber` finds those.
             let status = hotKeys.register(keyCode: binding.keyCode, modifiers: binding.modifiers, action: { [weak self] in
                 log.info("hotkey \(binding.name, privacy: .public)")
+                // The input tap counted this press; it does not make the Space
+                // count as visited. (A press the force tap takes never reaches it.)
+                self?.inputTap.excuseKeyPress()
                 self?.perform(binding)
             })
             if status != noErr {

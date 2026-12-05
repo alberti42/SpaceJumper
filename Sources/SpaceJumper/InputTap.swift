@@ -140,7 +140,10 @@ final class InputTap {
             return
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: recorded = .mouseDown(event.location)
         case .leftMouseUp: recorded = .leftMouseUp
-        case .keyDown: recorded = .keyPress
+        // The key presses `ShortcutProber` posts are not the user's.
+        case .keyDown:
+            guard event.getIntegerValueField(.eventSourceUserData) != ShortcutProber.marker else { return }
+            recorded = .keyPress
         case .flagsChanged:
             // ⌘Tab shows up as ⌘ going down. Releasing ⌃ after ⌃→ comes after
             // the Space change and is no new input.

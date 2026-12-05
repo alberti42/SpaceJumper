@@ -4,40 +4,93 @@ import Testing
 @testable import SpaceJumperCore
 
 @Suite struct AppShortcutTests {
-    private let mail = AppShortcut(letter: "M", bundleIdentifier: "com.freron.MailMate", name: "MailMate")
-    private let music = AppShortcut(letter: "U", bundleIdentifier: "com.apple.Music", name: "Music")
+    private static let controlCommand = controlKey | cmdKey
+    private let mail = AppShortcut(keys: KeyCombination(.character("M"), modifiers: controlCommand),
+                                   bundleIdentifier: "com.freron.MailMate", name: "MailMate")
+    private let music = AppShortcut(keys: KeyCombination(.code(kVK_F5, label: "F5"), modifiers: optionKey),
+                                    bundleIdentifier: "com.apple.Music", name: "Music")
 
-    @Test func suggestsTheFirstFreeLetterOfTheName() {
-        #expect(AppShortcut.suggestedLetter(for: "Mail", taken: []) == "M")
-        #expect(AppShortcut.suggestedLetter(for: "Music", taken: [mail]) == "U")
-        #expect(AppShortcut.suggestedLetter(for: "Mm", taken: [mail]) == "A")
-        #expect(AppShortcut.suggestedLetter(for: "Ö", taken: []) == "A")
+    private func letter(_ keys: KeyCombination?) -> Character? {
+        guard let keys, keys.modifiers == Self.controlCommand, case .character(let c) = keys.key else { return nil }
+        return c
+    }
+
+    @Test func suggestsControlCommandAndTheFirstFreeLetterOfTheName() {
+        #expect(letter(AppShortcut.suggestedKeys(for: "Mail", taken: [])) == "M")
+        #expect(letter(AppShortcut.suggestedKeys(for: "Music", taken: [mail])) == "U")
+        #expect(letter(AppShortcut.suggestedKeys(for: "Mm", taken: [mail])) == "A")
+        #expect(letter(AppShortcut.suggestedKeys(for: "Ö", taken: [])) == "A")
+    }
+
+    /// Only a shortcut with the same modifiers takes a letter away.
+    @Test func aLetterWithOtherModifiersIsStillFree() {
+        let optionM = AppShortcut(keys: KeyCombination(.character("M"), modifiers: optionKey | cmdKey),
+                                  bundleIdentifier: "x", name: "X")
+        #expect(letter(AppShortcut.suggestedKeys(for: "Mail", taken: [optionM])) == "M")
     }
 
     @Test func suggestsNothingWhenAllLettersAreTaken() {
-        let all = AppShortcut.letters.map { AppShortcut(letter: $0, bundleIdentifier: "\($0)", name: "\($0)") }
-        #expect(AppShortcut.suggestedLetter(for: "Mail", taken: all) == nil)
+        let all = AppShortcut.letters.map {
+            AppShortcut(keys: KeyCombination(.character($0), modifiers: Self.controlCommand), bundleIdentifier: "\($0)", name: "\($0)")
+        }
+        #expect(AppShortcut.suggestedKeys(for: "Mail", taken: all) == nil)
     }
 
-    @Test func assigningATakenLetterSwapsTheLetters() {
-        let result = AppShortcut.assign("U", to: mail.bundleIdentifier, in: [mail, music])
-        #expect(result.map(\.letter) == ["U", "M"])
+    @Test func findsAnotherAppShortcutWithTheSameKeys() {
+        let user = AppShortcut.user(of: mail.keys, except: music.bundleIdentifier, in: [mail, music],
+                                    spaceBindings: [], keyCode: { _ in nil })
+        #expect(user == "MailMate")
+        #expect(AppShortcut.user(of: mail.keys, except: mail.bundleIdentifier, in: [mail, music],
+                                 spaceBindings: [], keyCode: { _ in nil }) == nil)
     }
 
-    @Test func assigningAFreeLetterChangesOnlyThatShortcut() {
-        let result = AppShortcut.assign("X", to: mail.bundleIdentifier, in: [mail, music])
-        #expect(result.map(\.letter) == ["X", "U"])
+    @Test func findsASpaceShortcutWithTheSameKey() {
+        let keys = KeyCombination(.character("2"), modifiers: controlKey)
+        let user = AppShortcut.user(of: keys, except: mail.bundleIdentifier, in: [mail],
+                                    spaceBindings: HotKeyBinding.desktopKeys(.control),
+                                    keyCode: { $0 == .character("2") ? kVK_ANSI_2 : nil })
+        #expect(user == "SpaceJumper's ⌃2")
+    }
+
+    @Test func registrationFollowsTheProbe() {
+        var shortcut = mail
+        #expect(shortcut.registration == .hotKey)
+        shortcut.probe = .free
+        #expect(shortcut.registration == .hotKey)
+        shortcut.probe = .taken
+        #expect(shortcut.registration == .none)
+        shortcut.takesFromOtherApps = true
+        #expect(shortcut.registration == .tap)
     }
 
     @Test func survivesEncoding() throws {
-        let data = try JSONEncoder().encode([mail, music])
-        #expect(try JSONDecoder().decode([AppShortcut].self, from: data) == [mail, music])
+        var taken = music
+        taken.probe = .taken
+        taken.takesFromOtherApps = true
+        let data = try JSONEncoder().encode([mail, taken])
+        #expect(AppShortcut.decodeList(data, legacyModifiers: 0) == [mail, taken])
     }
 
-    @Test func bindingsUseThePrefixAndTheLayoutsKeys() {
-        let keyCodes: [Character: Int] = ["M": kVK_ANSI_M]
-        let bindings = HotKeyBinding.appKeys(.controlCommand, [mail, music], keyCode: { keyCodes[$0] })
-        #expect(bindings == [HotKeyBinding(name: "⌃⌘M", keyCode: kVK_ANSI_M, prefix: .controlCommand,
-                                           action: .app("com.freron.MailMate"))])
+    /// Up to v0.9.0-beta.1: a letter, and one modifier setting for all shortcuts.
+    @Test func readsTheLetterFormat() {
+        let data = Data(#"[{"letter":"M","bundleIdentifier":"com.freron.MailMate","name":"MailMate"}]"#.utf8)
+        let list = AppShortcut.decodeList(data, legacyModifiers: optionKey | cmdKey)
+        #expect(list == [AppShortcut(keys: KeyCombination(.character("M"), modifiers: optionKey | cmdKey),
+                                     bundleIdentifier: "com.freron.MailMate", name: "MailMate", probe: .unchecked)])
+    }
+
+    @Test func bindingsFollowTheRegistrationAndTheLayout() {
+        var taken = music
+        taken.probe = .taken
+        taken.takesFromOtherApps = true
+        let keyCodes: [KeyCombination.Key: Int] = [.character("M"): kVK_ANSI_M]
+        let keyCode: (KeyCombination.Key) -> Int? = { key in
+            if case .code(let code, _) = key { return code }
+            return keyCodes[key]
+        }
+        #expect(HotKeyBinding.appKeys([mail, taken], registration: .hotKey, keyCode: keyCode)
+            == [HotKeyBinding(name: "⌃⌘M", keyCode: kVK_ANSI_M, modifiers: Self.controlCommand, action: .app("com.freron.MailMate"))])
+        #expect(HotKeyBinding.appKeys([mail, taken], registration: .tap, keyCode: keyCode)
+            == [HotKeyBinding(name: "⌥F5", keyCode: kVK_F5, modifiers: optionKey, action: .app("com.apple.Music"))])
     }
 }

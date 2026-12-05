@@ -15,7 +15,9 @@ final class AppModel: ObservableObject {
         static let wrapsAround = "wrapsAround"
         static let spaceNumbering = "spaceNumbering"
         static let appShortcuts = "appShortcuts"
-        static let appModifierPrefix = "appModifierPrefix"
+        /// Up to v0.9.0-beta.1, the modifiers of all app shortcuts; read once
+        /// to convert the shortcuts, then removed.
+        static let legacyAppModifierPrefix = "appModifierPrefix"
         static let followsReduceMotion = "followsReduceMotion"
         static let switchesOnActivation = "switchesOnActivation"
         static let pointerFollowsActivation = "pointerFollowsActivation"
@@ -75,12 +77,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The modifier keys of the app shortcuts.
-    @Published var appModifierPrefix: ModifierPrefix {
-        didSet { UserDefaults.standard.set(appModifierPrefix.rawValue, forKey: Key.appModifierPrefix); registerHotKeys() }
-    }
-    /// Prefix-letter shortcuts that jump to an app, in the order they were added.
-    @Published var appShortcuts: [AppShortcut] {
+    /// Shortcuts that jump to an app, in the order they were added.
+    @Published private(set) var appShortcuts: [AppShortcut] {
         didSet {
             UserDefaults.standard.set(try? JSONEncoder().encode(appShortcuts), forKey: Key.appShortcuts)
             registerHotKeys()
@@ -109,6 +107,14 @@ final class AppModel: ObservableObject {
     /// The ⌘Tab switch, the pointer setting or an app shortcut needs the input
     /// tap, and it does not run: the app lacks Accessibility access.
     @Published private(set) var inputNeedsAccess = false
+    /// An app shortcut is to be taken from another app, and the force tap
+    /// does not run: the app lacks Accessibility access.
+    @Published private(set) var forceTapNeedsAccess = false
+    /// Why a combination just recorded for an app (by bundle identifier) was
+    /// refused: another shortcut of SpaceJumper uses it.
+    @Published private(set) var recordingRefusals: [String: String] = [:]
+    /// The apps whose shortcut is being checked against other apps.
+    @Published private(set) var probing: Set<String> = []
 
     /// How long a switch slides, in milliseconds; 0 switches at once. For the
     /// shortcuts and swipes.
@@ -152,6 +158,12 @@ final class AppModel: ObservableObject {
     private let switcher: SpaceSwitcher?
     private var menuBarRevealer: MenuBarRevealer?
     private let hotKeys = HotKeyCenter()
+    private let prober = ShortcutProber()
+    private let forceTap = ForceTap()
+    /// While a shortcut field records, SpaceJumper's hotkeys are unregistered
+    /// and every other hotkey is switched off (`PushSymbolicHotKeyMode`).
+    private var isRecording = false
+    private var symbolicHotKeyMode: UnsafeMutableRawPointer?
     private let gestureTap = GestureTap()
     private var accessTimer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -194,9 +206,17 @@ final class AppModel: ObservableObject {
         swipesEnabled = defaults.bool(forKey: Key.swipes)
         wrapsAround = defaults.bool(forKey: Key.wrapsAround)
         spaceNumbering = SpaceNumbering(rawValue: defaults.string(forKey: Key.spaceNumbering) ?? "") ?? .allSpaces
-        appModifierPrefix = ModifierPrefix(rawValue: defaults.string(forKey: Key.appModifierPrefix) ?? "") ?? .appDefault
-        appShortcuts = defaults.data(forKey: Key.appShortcuts)
-            .flatMap { try? JSONDecoder().decode([AppShortcut].self, from: $0) } ?? []
+        let legacyModifiers = (ModifierPrefix(rawValue: defaults.string(forKey: Key.legacyAppModifierPrefix) ?? "")
+            ?? .appDefault).carbonModifiers
+        let stored = defaults.data(forKey: Key.appShortcuts)
+            .flatMap { AppShortcut.decodeList($0, legacyModifiers: legacyModifiers) }
+        appShortcuts = stored ?? []
+        // Stores the letter format in the current one; data that cannot be
+        // read is left alone.
+        if let stored {
+            defaults.set(try? JSONEncoder().encode(stored), forKey: Key.appShortcuts)
+            defaults.removeObject(forKey: Key.legacyAppModifierPrefix)
+        }
         switchesOnActivation = defaults.bool(forKey: Key.switchesOnActivation)
         pointerFollowsActivation = defaults.bool(forKey: Key.pointerFollowsActivation)
         animationMilliseconds = defaults.integer(forKey: Key.animationDuration)
@@ -219,6 +239,10 @@ final class AppModel: ObservableObject {
 
         registerHotKeys()
         refresh()
+        forceTap.onPress = { [weak self] binding in
+            log.info("hotkey \(binding.name, privacy: .public) (taken from other apps)")
+            self?.perform(binding)
+        }
         gestureTap.onSwitch = { [weak self] direction in
             guard let self, let switcher = self.switcher else { return }
             log.info("swipe \(direction.rawValue, privacy: .public)")
@@ -276,6 +300,7 @@ final class AppModel: ObservableObject {
                 self?.refreshMacOSSettings()
                 self?.updateMenuBarRevealer()
                 self?.updateInputTap()
+                self?.updateForceTap()
             }
         }
     }
@@ -394,7 +419,8 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    /// Asks for an app and adds a shortcut for it with a free letter.
+    /// Asks for an app and adds a shortcut for it: ⌃⌘ and a free letter,
+    /// checked against other apps like a recorded one.
     func addAppShortcut() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
@@ -406,16 +432,104 @@ final class AppModel: ObservableObject {
               !appShortcuts.contains(where: { $0.bundleIdentifier == identifier })
         else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        guard let letter = AppShortcut.suggestedLetter(for: name, taken: appShortcuts) else { return }
-        appShortcuts.append(AppShortcut(letter: letter, bundleIdentifier: identifier, name: name))
+        let spaceBindings = HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled,
+                                                  desktopKeys: desktopKeysEnabled)
+        var taken = appShortcuts
+        var keys = AppShortcut.suggestedKeys(for: name, taken: taken)
+        // A suggestion that a Space shortcut uses (⌃⌘ as their prefix) is skipped.
+        while let candidate = keys, AppShortcut.user(of: candidate, except: identifier, in: [], spaceBindings: spaceBindings,
+                                                     keyCode: KeyboardLayout.keyCode(for:)) != nil {
+            taken.append(AppShortcut(keys: candidate, bundleIdentifier: "", name: ""))
+            keys = AppShortcut.suggestedKeys(for: name, taken: taken)
+        }
+        guard let keys else { return }
+        appShortcuts.append(AppShortcut(keys: keys, bundleIdentifier: identifier, name: name))
+        probe(identifier)
     }
 
     func removeAppShortcut(_ shortcut: AppShortcut) {
         appShortcuts.removeAll { $0.bundleIdentifier == shortcut.bundleIdentifier }
+        recordingRefusals[shortcut.bundleIdentifier] = nil
     }
 
-    func setLetter(_ letter: Character, of shortcut: AppShortcut) {
-        appShortcuts = AppShortcut.assign(letter, to: shortcut.bundleIdentifier, in: appShortcuts)
+    /// A shortcut field starts recording: SpaceJumper's hotkeys are
+    /// unregistered so that the field receives them, and every other hotkey is
+    /// switched off, other apps' included, so that a combination another app
+    /// uses reaches the field too. That works only with Accessibility access
+    /// (HotKeyProbe, macOS 27.2, 2026-12-05: without it ⌃⌘B, which another
+    /// app takes, never reached the field).
+    func beginRecording() {
+        guard !isRecording else { return }
+        isRecording = true
+        hotKeys.unregisterAll()
+        forceTap.update([])
+        if AXIsProcessTrusted() {
+            symbolicHotKeyMode = PushSymbolicHotKeyMode(OptionBits(kHIHotKeyModeAllDisabled))
+        }
+    }
+
+    func endRecording() {
+        guard isRecording else { return }
+        isRecording = false
+        if let symbolicHotKeyMode { PopSymbolicHotKeyMode(symbolicHotKeyMode) }
+        symbolicHotKeyMode = nil
+        registerHotKeys()
+    }
+
+    /// Gives an app shortcut the combination recorded for it, unless another
+    /// shortcut of SpaceJumper uses it, and checks it against other apps.
+    /// Returns false when it was refused (`recordingRefusals` says why).
+    @discardableResult
+    func record(_ keys: KeyCombination, for bundleIdentifier: String) -> Bool {
+        guard let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return false }
+        let spaceBindings = HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled,
+                                                  desktopKeys: desktopKeysEnabled)
+        if let user = AppShortcut.user(of: keys, except: bundleIdentifier, in: appShortcuts, spaceBindings: spaceBindings,
+                                       keyCode: KeyboardLayout.keyCode(for:)) {
+            recordingRefusals[bundleIdentifier] = "\(keys.name) is already the shortcut of \(user)."
+            return false
+        }
+        recordingRefusals[bundleIdentifier] = nil
+        guard appShortcuts[index].keys != keys else { return true }
+        appShortcuts[index] = AppShortcut(keys: keys, bundleIdentifier: bundleIdentifier, name: appShortcuts[index].name)
+        probe(bundleIdentifier)
+        return true
+    }
+
+    /// Checks an app shortcut against other apps (`ShortcutProber`). While
+    /// the check runs, SpaceJumper's hotkeys are unregistered, so that its
+    /// own does not take the press. When another app takes it, that app acts
+    /// on the press.
+    func probe(_ bundleIdentifier: String) {
+        guard let shortcut = appShortcuts.first(where: { $0.bundleIdentifier == bundleIdentifier }),
+              let keyCode = KeyboardLayout.keyCode(for: shortcut.keys.key) else { return }
+        let binding = HotKeyBinding(name: shortcut.keys.name, keyCode: keyCode, modifiers: shortcut.keys.modifiers,
+                                    action: .app(bundleIdentifier))
+        probing.insert(bundleIdentifier)
+        hotKeys.unregisterAll()
+        forceTap.update([])
+        prober.probe(keyCode: keyCode, flags: binding.keyboardEventFlags) { [weak self] free in
+            guard let self else { return }
+            probing.remove(bundleIdentifier)
+            if let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
+               appShortcuts[index].keys == shortcut.keys {
+                let result: AppShortcut.Probe = switch free {
+                case true?: .free
+                case false?: .taken
+                case nil: .unchecked
+                }
+                log.info("shortcut \(shortcut.keys.name, privacy: .public) for \(shortcut.name, privacy: .public): \(result.rawValue, privacy: .public)")
+                appShortcuts[index].probe = result
+                if result != .taken { appShortcuts[index].takesFromOtherApps = false }
+            }
+            registerHotKeys()
+        }
+    }
+
+    /// The user's choice to take a shortcut from the other app that uses it.
+    func setTakesFromOtherApps(_ takes: Bool, for bundleIdentifier: String) {
+        guard let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
+        appShortcuts[index].takesFromOtherApps = takes
     }
 
     private func follow(_ app: NSRunningApplication, _ switcher: SpaceSwitcher) {
@@ -430,16 +544,25 @@ final class AppModel: ObservableObject {
         Set(switcher?.displays().map(\.current) ?? [])
     }
 
-    /// The shortcuts in use, as the Settings window lists them.
-    var enabledBindings: [HotKeyBinding] {
+    /// The shortcuts registered with `RegisterEventHotKey`.
+    private var hotKeyBindings: [HotKeyBinding] {
         HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled, desktopKeys: desktopKeysEnabled)
-            + HotKeyBinding.appKeys(appModifierPrefix, appShortcuts, keyCode: KeyboardLayout.keyCode(for:))
+            + HotKeyBinding.appKeys(appShortcuts, registration: .hotKey, keyCode: KeyboardLayout.keyCode(for:))
     }
+
+    /// The app shortcuts taken from other apps with the force tap.
+    private var tappedBindings: [HotKeyBinding] {
+        HotKeyBinding.appKeys(appShortcuts, registration: .tap, keyCode: KeyboardLayout.keyCode(for:))
+    }
+
+    /// The shortcuts in use, as the Settings window lists them.
+    var enabledBindings: [HotKeyBinding] { hotKeyBindings + tappedBindings }
 
     /// What the menu shows to point to the Settings window, if anything.
     var attentionMessage: String? {
         if swipesNeedAccess { return "Swipes need Accessibility access; see Settings." }
         if switchesOnActivation, inputNeedsAccess { return "⌘Tab needs Accessibility access; see Settings." }
+        if forceTapNeedsAccess { return "A shortcut taken from another app needs Accessibility access; see Settings." }
         if !clashes.isEmpty { return "Some shortcuts conflict; see Settings." }
         if macOSSettings.switchOnActivateNeeded(spaceJumperSwitches: switchesOnActivation) == false {
             return "⌘Tab needs a macOS option turned off; see Settings."
@@ -656,9 +779,15 @@ final class AppModel: ObservableObject {
             .init("Numbering", spaceNumbering.title),
             .init("Trackpad swipes", swipesEnabled ? "on" : "off"),
             .init("Wrap around", wrapsAround ? "on" : "off"),
-            .init("App modifier keys", appModifierPrefix.symbols),
             .init("App shortcuts", appShortcuts.isEmpty ? "none"
-                  : appShortcuts.map { "\($0.letter) \($0.name)" }.joined(separator: ", ")),
+                  : appShortcuts.map { shortcut in
+                      let state = switch shortcut.registration {
+                      case .hotKey: shortcut.probe.rawValue
+                      case .tap: "taken, taken from the other app"
+                      case .none: "taken, not registered"
+                      }
+                      return "\(shortcut.keys.name) \(shortcut.name) (\(state))"
+                  }.joined(separator: ", ")),
             .init("Transition duration", duration),
             .init("Follow Reduce motion", followsReduceMotion ? "on" : "off"),
             .init("Switch instantly with ⌘Tab", switchesOnActivation ? "on" : "off"),
@@ -725,26 +854,44 @@ final class AppModel: ObservableObject {
         accessTimer = nil
     }
 
+    /// Registers the hotkeys and updates the force tap; not while a shortcut
+    /// field records or a shortcut is checked.
     private func registerHotKeys() {
         hotKeys.unregisterAll()
-        guard let switcher else { return }
-        for binding in enabledBindings {
+        guard switcher != nil, !isRecording, !prober.isProbing else { return }
+        for binding in hotKeyBindings {
             // A refused registration is only logged: `RegisterEventHotKey` does
-            // not refuse keys another app holds, the one clash users meet.
+            // not refuse keys another app holds; `ShortcutProber` finds those.
             let status = hotKeys.register(keyCode: binding.keyCode, modifiers: binding.modifiers, action: { [weak self] in
                 log.info("hotkey \(binding.name, privacy: .public)")
-                switch binding.action {
-                case .move(let direction): switcher.move(direction)
-                case .desktop(let number): switcher.goToSpace(numbered: number)
-                case .app(let bundleIdentifier): self?.jump(toApp: bundleIdentifier)
-                }
-                self?.refresh()
+                self?.perform(binding)
             })
             if status != noErr {
                 log.error("hotkey \(binding.name, privacy: .public) not registered (error \(status))")
             }
         }
+        updateForceTap()
         refreshClashes()
+    }
+
+    /// Runs the force tap while a shortcut is to be taken from another app
+    /// and Accessibility access is granted. Called again every 5 s.
+    private func updateForceTap() {
+        guard switcher != nil, !isRecording, !prober.isProbing else { return }
+        let bindings = tappedBindings
+        let running = forceTap.update(bindings)
+        let needsAccess = !bindings.isEmpty && !running
+        if needsAccess != forceTapNeedsAccess { forceTapNeedsAccess = needsAccess }
+    }
+
+    private func perform(_ binding: HotKeyBinding) {
+        guard let switcher else { return }
+        switch binding.action {
+        case .move(let direction): switcher.move(direction)
+        case .desktop(let number): switcher.goToSpace(numbered: number)
+        case .app(let bundleIdentifier): jump(toApp: bundleIdentifier)
+        }
+        refresh()
     }
 
     /// Reads the current Space. Right after a switch WindowServer can still

@@ -164,17 +164,10 @@ private struct SpacesPane: View {
 private struct AppsPane: View {
     @ObservedObject var model: AppModel
 
-    private var prefix: String { model.appModifierPrefix.symbols }
-
     var body: some View {
         Form {
-            Section {
-                Picker("Modifier keys", selection: $model.appModifierPrefix) {
-                    ForEach(ModifierPrefix.allCases, id: \.self) { prefix in
-                        Text(prefix.symbols).tag(prefix)
-                    }
-                }
-                if model.inputNeedsAccess, !model.appShortcuts.isEmpty {
+            if model.inputNeedsAccess, !model.appShortcuts.isEmpty {
+                Section {
                     Label("Without Accessibility access, another app can keep the focus after a shortcut switches Spaces: WindowServer brings an app of the new Space forward, and SpaceJumper cannot tell it apart from your choice.", systemImage: "exclamationmark.triangle")
                     HStack {
                         Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
@@ -183,22 +176,36 @@ private struct AppsPane: View {
                 }
             }
             Section {
+                let unchecked = model.appShortcuts.filter { $0.probe == .unchecked && !model.probing.contains($0.bundleIdentifier) }
+                if !unchecked.isEmpty {
+                    HStack {
+                        Text(GestureTap.hasAccessibilityPermission
+                             ? "\(unchecked.count == 1 ? "1 shortcut is" : "\(unchecked.count) shortcuts are") not checked against other apps. Checking presses each one for you; an app that uses it reacts."
+                             : "\(unchecked.count == 1 ? "1 shortcut is" : "\(unchecked.count) shortcuts are") not checked against other apps: checking needs Accessibility access.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(unchecked.count == 1 ? "Check" : "Check All") {
+                            unchecked.forEach { model.probe($0.bundleIdentifier) }
+                        }
+                        .disabled(!GestureTap.hasAccessibilityPermission)
+                    }
+                }
                 ForEach(model.appShortcuts) { shortcut in
-                    LabeledContent {
+                    VStack(alignment: .leading, spacing: 6) {
+                        // An HStack, not LabeledContent: inside the VStack,
+                        // LabeledContent put the field on a line of its own.
                         HStack {
-                            // The menu items are the bare letters, so that typing a
-                            // letter selects it; with the prefix in every title,
-                            // type-to-select matched nothing.
-                            Text(prefix)
-                            Picker("Letter", selection: Binding(
-                                get: { shortcut.letter },
-                                set: { model.setLetter($0, of: shortcut) })) {
-                                ForEach(AppShortcut.letters, id: \.self) { letter in
-                                    Text(String(letter)).tag(letter)
-                                }
+                            Label {
+                                Text(shortcut.name)
+                            } icon: {
+                                Image(nsImage: AppIcon.of(shortcut.bundleIdentifier))
                             }
-                            .labelsHidden()
-                            .fixedSize()
+                            Spacer()
+                            ShortcutField(keys: shortcut.keys,
+                                          onBegin: { model.beginRecording() },
+                                          onEnd: { model.endRecording() },
+                                          onRecord: { model.record($0, for: shortcut.bundleIdentifier) })
+                                .frame(width: 130, height: 22)
                             Button {
                                 model.removeAppShortcut(shortcut)
                             } label: {
@@ -207,34 +214,81 @@ private struct AppsPane: View {
                             .buttonStyle(.borderless)
                             .help("Remove the shortcut for \(shortcut.name)")
                         }
-                    } label: {
-                        Label {
-                            Text(shortcut.name)
-                        } icon: {
-                            Image(nsImage: AppIcon.of(shortcut.bundleIdentifier))
-                        }
+                        AppShortcutStatus(model: model, shortcut: shortcut)
                     }
                 }
                 HStack {
                     Spacer()
                     Button("Add App…") { model.addAppShortcut() }
-                        .disabled(model.appShortcuts.count == AppShortcut.letters.count)
                 }
             } header: {
                 Text("Jump to an app")
             } footer: {
-                Text("\(prefix) and the letter switch to the Space with the app's frontmost window, full-screen or not, and bring the app forward. An app that is not open is opened.")
+                Text("A shortcut switches to the Space with the app's frontmost window, full-screen or not, and brings the app forward. An app that is not open is opened. Click a shortcut and press other keys to change it; Esc cancels.")
                     .foregroundStyle(.secondary)
                     .formFooter()
-            }
-            if model.appModifierPrefix == .control && !model.appShortcuts.isEmpty {
-                Label("With ⌃ alone, these shortcuts take keys that text fields use, such as ⌃A and ⌃E (start and end of line). Choose other modifier keys above.",
-                      systemImage: "exclamationmark.triangle")
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What SpaceJumper knows about an app shortcut, below its row: a refused
+/// recording, the check against other apps, and keys that other apps need.
+private struct AppShortcutStatus: View {
+    @ObservedObject var model: AppModel
+    let shortcut: AppShortcut
+
+    private var keys: String { shortcut.keys.name }
+
+    var body: some View {
+        if let refusal = model.recordingRefusals[shortcut.bundleIdentifier] {
+            Label(refusal, systemImage: "exclamationmark.triangle")
+        }
+        if model.probing.contains(shortcut.bundleIdentifier) {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text("Checking whether another app uses \(keys)…").foregroundStyle(.secondary)
+            }
+        } else {
+            switch shortcut.probe {
+            case .taken:
+                Label("Another app uses \(keys), so SpaceJumper does not listen for it. Checking again presses \(keys) for you, and that app reacts.",
+                      systemImage: "exclamationmark.triangle")
+                HStack {
+                    Toggle("Take \(keys) from the other app", isOn: Binding(
+                        get: { shortcut.takesFromOtherApps },
+                        set: { model.setTakesFromOtherApps($0, for: shortcut.bundleIdentifier) }))
+                    Spacer()
+                    Button("Check Again") { model.probe(shortcut.bundleIdentifier) }
+                }
+                if shortcut.takesFromOtherApps, model.forceTapNeedsAccess {
+                    HStack {
+                        Label("Taking a shortcut from another app needs Accessibility access.", systemImage: "exclamationmark.triangle")
+                        Spacer()
+                        Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
+                    }
+                }
+            case .unchecked, .free:
+                // Unchecked shortcuts are counted in one row above the list.
+                EmptyView()
+            }
+        }
+        if let problem = shortcut.keys.problem {
+            Label(Self.text(problem), systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private static func text(_ problem: KeyCombination.Problem) -> String {
+        switch problem {
+        case .needsModifier: "Without ⌘, ⌃ or ⌥ the key no longer types in any app."
+        case .menuShortcut: "With ⌘ alone, the shortcut takes the menu shortcut with the same keys from every app (⌘Q quits, ⌘W closes)."
+        case .typesCharacter: "With ⌥ alone, the shortcut takes a key that types a character from every app (⌥E types an accent)."
+        case .textEditing: "With ⌃ alone, the shortcut takes a text editing key from every app (⌃A and ⌃E go to the start and end of a line)."
+        }
     }
 }
 

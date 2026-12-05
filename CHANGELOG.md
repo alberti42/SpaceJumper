@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Settings → macOS → Mission Control: "Move the pointer to the app you switch to" (off by default). When a window gets the keyboard focus, the pointer moves to its centre, unless your last click was on that app. When you quit or hide the active app, the pointer stays. Needs Accessibility access.
+- Settings → Apps: each app shortcut is a field that records any key combination, as the shortcut fields of System Settings do. A new app gets ⌃⌘ and a letter of its name. With Accessibility access, SpaceJumper checks whether another app already uses a combination when you record it (it presses the keys once, so that app reacts); if one does, SpaceJumper does not listen for it unless you tick "Take … from the other app", and then takes the key press before the other app does. Shortcuts with ⌘, ⌥ or ⌃ alone show which keys they take from every app.
 - Settings: resting the pointer on a row that shows one of macOS's own settings (the Mission Control options, the hidden menu bar and Dock, Reduce motion, the swipe set in macOS) shows a note that it is a macOS setting, not a SpaceJumper feature.
 
 ### Changed
@@ -16,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - With several displays, the shortcuts and swipes switch the Space on the display under the pointer, as macOS does, not on the display with the active menu bar (the one with the keyboard focus). Before, you had to click an app on the other display first ([#3](https://github.com/alberti42/SpaceJumper/issues/3)).
 - "Switch instantly with ⌘Tab" needs Accessibility access. On every Space change macOS makes an app of the new Space active; SpaceJumper took an activation up to 0.1 s after macOS announced the change for macOS's and did not follow it, and a later one for yours. It now decides by whether you pressed a key or clicked since the change, which an event tap sees, and a slow Mac can no longer make it switch back to the Space it came from.
 - From macOS 27.2.1 on, trackpad swipes no longer ask the Dock whether App Exposé is open: macOS itself now switches Spaces on a swipe in App Exposé, and the Dock no longer shows App Exposé to Accessibility. Swipes in App Exposé switch instantly, as elsewhere.
+- App shortcuts no longer share one choice of modifier keys: the "Modifier keys" menu of Settings → Apps is removed, and each shortcut keeps the modifier keys and letter it had.
 - App shortcuts bring the app forward again, once, when macOS gives the focus to another app during the switch, until you press a key or click; before, for 0.1 s after macOS announced the change. This needs Accessibility access too.
 
 ## [0.8.0] - 2026-11-14

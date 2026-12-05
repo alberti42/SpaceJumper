@@ -63,13 +63,15 @@ you set it.
   ← or → to move one Space, or by 1 … 9 to go to the Space with that number. The modifier
   keys are ⌃ (the default, as in macOS's own Mission Control shortcuts), ⌃⌥,
   ⌃⌘, ⌥⌘ or ⌃⌥⌘, the same for both groups. Either group can be switched off.
-- **App shortcuts**: in Settings → Apps, give an app a letter; the modifier
-  keys chosen there (⌃⌘ by default, set apart from the Space shortcuts') and
-  that letter (⌃⌘M for MailMate, for example) switch to the Space
-  with the app's frontmost window, full-screen or not, and bring the app
-  forward. An app that is not open is opened. With Accessibility access,
-  SpaceJumper brings the app forward again if macOS gives the focus to
-  another app during the switch.
+- **App shortcuts**: in Settings → Apps, give an app a shortcut (⌃⌘M for
+  MailMate, for example) that switches to the Space with the app's frontmost
+  window, full-screen or not, and brings the app forward. An app that is not
+  open is opened. A new app gets ⌃⌘ and a letter of its name; click the
+  shortcut and press any other combination to change it, as in System
+  Settings. With Accessibility access, SpaceJumper checks whether another app
+  already uses the combination and, if one does, does not listen for it
+  unless you tick "Take … from the other app"; it also brings the app
+  forward again if macOS gives the focus to another app during the switch.
 - **Trackpad swipes** between Spaces switch instantly too (on by default; can be
   switched off in Settings). This needs Accessibility access; see
   [Permissions and privacy](#permissions-and-privacy).
@@ -195,6 +197,15 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
   SpaceJumper tells that apart from your choice by whether you pressed a key
   or clicked since the change. App shortcuts use it too, to bring the app
   forward again when macOS gives the focus to another app during the switch.
+- App shortcuts use Accessibility access in three more ways. While you record
+  a shortcut, SpaceJumper switches off every app's global shortcuts, so that
+  the keys reach the field. After you record one, it presses the combination
+  for you once (a posted key event) and watches with a second event tap
+  whether the press gets past the other apps; it swallows the press there, so
+  no app receives it, unless another app took it first. And a shortcut you
+  take from another app is caught by a third event tap, before the other
+  app's shortcut; that tap swallows only the combinations you took and passes
+  every other key on unchanged.
   SpaceJumper reads the window list
   for window numbers and owners only (not titles or contents, which would
   need Screen Recording access) and asks WindowServer which Space each window
@@ -240,11 +251,16 @@ Common cases:
 - **A shortcut switches with the animation, or twice.** A macOS shortcut on the
   same keys is still on. Settings → Spaces lists it under Conflicts, with a
   button to Keyboard Shortcuts. Or choose other modifier keys.
-- **An app shortcut does nothing.** Another app uses the same keys as a global
-  shortcut. macOS lets two apps register the same keys without an error and
-  gives the key press to only one of them, so SpaceJumper cannot show this
-  under Conflicts. Choose another letter in Settings → Apps, or change the
-  other app's shortcut.
+- **An app shortcut does nothing, or another app reacts too.** Another app uses
+  the same keys. macOS lets two apps register the same keys without an error:
+  both then receive the key press, or an app that intercepts keys takes it
+  first. Settings → Apps shows "Another app uses …" when SpaceJumper's check
+  found it (it needs Accessibility access); a shortcut added before
+  SpaceJumper 0.9 shows "Not checked" until you click Check. Record another
+  combination, change the other app's shortcut, or tick "Take … from the
+  other app". The check presses the keys for you, so the other app reacts
+  once. Menu shortcuts of apps (⌘Q, ⌥⌘←) are not found: a global shortcut
+  takes them from every app.
 - **⌘Tab to an app on another Space still slides.** The macOS option "When
   switching to an application, switch to a Space with open windows for the
   application" is on, or "Switch instantly with ⌘Tab" is off. Settings →
@@ -331,6 +347,26 @@ With Reduce motion on, SpaceJumper asks WindowServer to freeze the screen
 WindowServer dissolve the frozen picture into the new Space
 (`SLSInvokeTransition`). The whole picture fades, so the windows keep their
 order throughout.
+
+### App shortcuts
+
+Each app shortcut is a global hotkey (`RegisterEventHotKey`). macOS accepts
+a hotkey that another app has registered too, and then gives the key press
+to both apps. To find out whether another app uses a combination, SpaceJumper
+posts the key press and watches for it with an event tap at the annotated
+session level. Key presses pass, in order: event taps at the HID level, event
+taps at the session level, the hotkeys of all apps, event taps at the
+annotated session level, and the frontmost app. A press that reaches
+SpaceJumper's tap was taken by no hotkey and no other tap, and the tap
+swallows it. While the check runs, SpaceJumper's own hotkeys are
+unregistered.
+
+A shortcut taken from another app is caught by an event tap at the HID level
+instead, which comes before the other app's hotkey and swallows the press.
+While a shortcut field records, SpaceJumper calls
+`PushSymbolicHotKeyMode(kHIHotKeyModeAllDisabled)`, which switches off the
+hotkeys of every app, so that a combination another app uses reaches the
+field.
 
 ### Trackpad swipes
 

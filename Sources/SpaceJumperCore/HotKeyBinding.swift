@@ -13,15 +13,22 @@ public struct HotKeyBinding: Equatable, Sendable {
     /// As shown in the menu and the log, e.g. "⌃←" or "⌃3".
     public let name: String
     public let keyCode: Int
-    public let prefix: ModifierPrefix
+    /// Carbon modifiers, for `RegisterEventHotKey`.
+    public let modifiers: Int
     public let action: Action
 
-    public var modifiers: Int { prefix.carbonModifiers }
+    public init(name: String, keyCode: Int, modifiers: Int, action: Action) {
+        self.name = name
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.action = action
+    }
 
     /// The `CGEventFlags` of the key-down event the keyboard sends for this
     /// shortcut. Arrow keys add the fn and numeric-pad flags to every event.
     public var keyboardEventFlags: UInt64 {
-        prefix.eventFlags | (Self.arrowKeyCodes.contains(keyCode) ? EventFlag.function | EventFlag.numericPad : 0)
+        KeyCombination.eventFlags(modifiers)
+            | (Self.arrowKeyCodes.contains(keyCode) ? EventFlag.function | EventFlag.numericPad : 0)
     }
 
     static let arrowKeyCodes: Set<Int> = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow]
@@ -32,24 +39,26 @@ public struct HotKeyBinding: Equatable, Sendable {
 
     /// Prefix-← and prefix-→.
     public static func arrowKeys(_ prefix: ModifierPrefix) -> [HotKeyBinding] {
-        [HotKeyBinding(name: "\(prefix.symbols)←", keyCode: kVK_LeftArrow, prefix: prefix, action: .move(.left)),
-         HotKeyBinding(name: "\(prefix.symbols)→", keyCode: kVK_RightArrow, prefix: prefix, action: .move(.right))]
+        [HotKeyBinding(name: "\(prefix.symbols)←", keyCode: kVK_LeftArrow, modifiers: prefix.carbonModifiers, action: .move(.left)),
+         HotKeyBinding(name: "\(prefix.symbols)→", keyCode: kVK_RightArrow, modifiers: prefix.carbonModifiers, action: .move(.right))]
     }
 
     /// Prefix-1 … prefix-9.
     public static func desktopKeys(_ prefix: ModifierPrefix) -> [HotKeyBinding] {
         digitKeyCodes.enumerated().map { index, keyCode in
-            HotKeyBinding(name: "\(prefix.symbols)\(index + 1)", keyCode: keyCode, prefix: prefix, action: .desktop(index + 1))
+            HotKeyBinding(name: "\(prefix.symbols)\(index + 1)", keyCode: keyCode, modifiers: prefix.carbonModifiers, action: .desktop(index + 1))
         }
     }
 
-    /// Prefix-letter for each app shortcut. `keyCode` gives the key that types
-    /// a letter on the current keyboard layout; a letter without a key is left out.
-    public static func appKeys(_ prefix: ModifierPrefix, _ shortcuts: [AppShortcut],
-                               keyCode: (Character) -> Int?) -> [HotKeyBinding] {
-        shortcuts.compactMap { shortcut in
-            keyCode(shortcut.letter).map {
-                HotKeyBinding(name: "\(prefix.symbols)\(shortcut.letter)", keyCode: $0, prefix: prefix,
+    /// The bindings of the app shortcuts SpaceJumper registers with
+    /// `RegisterEventHotKey` (`registration` `.hotKey`), or of those it takes
+    /// with an event tap (`.tap`). `keyCode` gives the key a combination uses
+    /// on the current keyboard layout; a letter without a key is left out.
+    public static func appKeys(_ shortcuts: [AppShortcut], registration: AppShortcut.Registration,
+                               keyCode: (KeyCombination.Key) -> Int?) -> [HotKeyBinding] {
+        shortcuts.filter { $0.registration == registration }.compactMap { shortcut in
+            keyCode(shortcut.keys.key).map {
+                HotKeyBinding(name: shortcut.keys.name, keyCode: $0, modifiers: shortcut.keys.modifiers,
                               action: .app(shortcut.bundleIdentifier))
             }
         }

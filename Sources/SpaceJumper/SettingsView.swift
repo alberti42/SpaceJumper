@@ -258,7 +258,7 @@ private struct AppShortcutStatus: View {
                 Label("Another app uses \(keys), so SpaceJumper does not listen for it. Checking again presses \(keys) for you, and that app reacts.",
                       systemImage: "exclamationmark.triangle")
                 HStack {
-                    Toggle("Take \(keys) from the other app", isOn: Binding(
+                    Toggle("Force \(keys) to take priority over the other app", isOn: Binding(
                         get: { shortcut.takesFromOtherApps },
                         set: { model.setTakesFromOtherApps($0, for: shortcut.bundleIdentifier) }))
                     Spacer()
@@ -266,7 +266,7 @@ private struct AppShortcutStatus: View {
                 }
                 if shortcut.takesFromOtherApps, model.forceTapNeedsAccess {
                     HStack {
-                        Label("Taking a shortcut from another app needs Accessibility access.", systemImage: "exclamationmark.triangle")
+                        Label("Forcing a shortcut to take priority needs Accessibility access.", systemImage: "exclamationmark.triangle")
                         Spacer()
                         Button("Open Accessibility Settings…") { model.openAccessibilitySettings() }
                     }

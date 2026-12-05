@@ -240,7 +240,7 @@ final class AppModel: ObservableObject {
         registerHotKeys()
         refresh()
         forceTap.onPress = { [weak self] binding in
-            log.info("hotkey \(binding.name, privacy: .public) (taken from other apps)")
+            log.info("hotkey \(binding.name, privacy: .public) (forced to take priority)")
             self?.perform(binding)
         }
         gestureTap.onSwitch = { [weak self] direction in
@@ -562,7 +562,7 @@ final class AppModel: ObservableObject {
     var attentionMessage: String? {
         if swipesNeedAccess { return "Swipes need Accessibility access; see Settings." }
         if switchesOnActivation, inputNeedsAccess { return "⌘Tab needs Accessibility access; see Settings." }
-        if forceTapNeedsAccess { return "A shortcut taken from another app needs Accessibility access; see Settings." }
+        if forceTapNeedsAccess { return "A shortcut forced to take priority needs Accessibility access; see Settings." }
         if !clashes.isEmpty { return "Some shortcuts conflict; see Settings." }
         if macOSSettings.switchOnActivateNeeded(spaceJumperSwitches: switchesOnActivation) == false {
             return "⌘Tab needs a macOS option turned off; see Settings."
@@ -783,7 +783,7 @@ final class AppModel: ObservableObject {
                   : appShortcuts.map { shortcut in
                       let state = switch shortcut.registration {
                       case .hotKey: shortcut.probe.rawValue
-                      case .tap: "taken, taken from the other app"
+                      case .tap: "taken, forced to take priority"
                       case .none: "taken, not registered"
                       }
                       return "\(shortcut.keys.name) \(shortcut.name) (\(state))"

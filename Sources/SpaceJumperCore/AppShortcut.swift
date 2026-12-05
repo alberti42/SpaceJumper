@@ -10,7 +10,7 @@ public struct AppShortcut: Codable, Equatable, Hashable, Identifiable, Sendable 
     public let name: String
     /// What the check against other apps found for `keys`.
     public var probe: Probe
-    /// The user chose to take `keys` from the other app that uses them.
+    /// The user forced `keys` to take priority over the other app that uses them.
     public var takesFromOtherApps: Bool
 
     public var id: String { bundleIdentifier }

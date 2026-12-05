@@ -70,7 +70,8 @@ you set it.
   shortcut and press any other combination to change it, as in System
   Settings. With Accessibility access, SpaceJumper checks whether another app
   already uses the combination and, if one does, does not listen for it
-  unless you tick "Take … from the other app"; it also brings the app
+  unless you switch on "Force … to take priority over the other app"; it
+  also brings the app
   forward again if macOS gives the focus to another app during the switch.
 - **Trackpad swipes** between Spaces switch instantly too (on by default; can be
   switched off in Settings). This needs Accessibility access; see
@@ -203,7 +204,7 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
   for you once (a posted key event) and watches with a second event tap
   whether the press gets past the other apps; it swallows the press there, so
   no app receives it, unless another app took it first. And a shortcut you
-  take from another app is caught by a third event tap, before the other
+  force to take priority is caught by a third event tap, before the other
   app's shortcut; that tap swallows only the combinations you took and passes
   every other key on unchanged.
   SpaceJumper reads the window list
@@ -255,12 +256,12 @@ Common cases:
   the same keys. macOS lets two apps register the same keys without an error:
   both then receive the key press, or an app that intercepts keys takes it
   first. Settings → Apps shows "Another app uses …" when SpaceJumper's check
-  found it (it needs Accessibility access); a shortcut added before
-  SpaceJumper 0.9 shows "Not checked" until you click Check. Record another
-  combination, change the other app's shortcut, or tick "Take … from the
-  other app". The check presses the keys for you, so the other app reacts
-  once. Menu shortcuts of apps (⌘Q, ⌥⌘←) are not found: a global shortcut
-  takes them from every app.
+  found it (it needs Accessibility access); shortcuts added before
+  SpaceJumper 0.9 are not checked until you click Check All. Record another
+  combination, change the other app's shortcut, or switch on "Force … to
+  take priority over the other app". The check presses the keys for you, so
+  the other app reacts once. Menu shortcuts of apps (⌘Q, ⌥⌘←) are not found:
+  a global shortcut takes them from every app.
 - **⌘Tab to an app on another Space still slides.** The macOS option "When
   switching to an application, switch to a Space with open windows for the
   application" is on, or "Switch instantly with ⌘Tab" is off. Settings →
@@ -361,7 +362,7 @@ SpaceJumper's tap was taken by no hotkey and no other tap, and the tap
 swallows it. While the check runs, SpaceJumper's own hotkeys are
 unregistered.
 
-A shortcut taken from another app is caught by an event tap at the HID level
+A shortcut forced to take priority is caught by an event tap at the HID level
 instead, which comes before the other app's hotkey and swallows the press.
 While a shortcut field records, SpaceJumper calls
 `PushSymbolicHotKeyMode(kHIHotKeyModeAllDisabled)`, which switches off the

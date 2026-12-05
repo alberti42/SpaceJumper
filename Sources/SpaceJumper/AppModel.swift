@@ -3,6 +3,13 @@ import Carbon.HIToolbox
 import Combine
 import SpaceJumperCore
 
+/// A shortcut recorded in Settings: an app's, or the one that goes back to
+/// the previous Space.
+enum ShortcutTarget: Hashable {
+    case app(String)
+    case previousSpace
+}
+
 /// State behind the menu and the Settings window: the current desktop, the
 /// shortcut settings and the login item. Owns the switcher and the hotkeys.
 @MainActor
@@ -15,6 +22,7 @@ final class AppModel: ObservableObject {
         static let wrapsAround = "wrapsAround"
         static let spaceNumbering = "spaceNumbering"
         static let appShortcuts = "appShortcuts"
+        static let previousSpaceShortcut = "previousSpaceShortcut"
         /// Up to v0.9.0-beta.1, the modifiers of all app shortcuts; read once
         /// to convert the shortcuts, then removed.
         static let legacyAppModifierPrefix = "appModifierPrefix"
@@ -86,6 +94,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The shortcut that goes back to the previous Space of the display under
+    /// the pointer (issue #2); nil until the user records one.
+    @Published private(set) var previousSpaceShortcut: RecordedShortcut? {
+        didSet {
+            UserDefaults.standard.set(previousSpaceShortcut.flatMap { try? JSONEncoder().encode($0) },
+                                      forKey: Key.previousSpaceShortcut)
+            registerHotKeys()
+        }
+    }
+
     /// Switch to a Space with a window of an app when the app is activated
     /// (⌘Tab, the Dock). Acts only while macOS's own option is off; off by
     /// default.
@@ -110,11 +128,11 @@ final class AppModel: ObservableObject {
     /// An app shortcut is to be taken from another app, and the force tap
     /// does not run: the app lacks Accessibility access.
     @Published private(set) var forceTapNeedsAccess = false
-    /// Why a combination just recorded for an app (by bundle identifier) was
-    /// refused: another shortcut of SpaceJumper uses it.
-    @Published private(set) var recordingRefusals: [String: String] = [:]
-    /// The apps whose shortcut is being checked against other apps.
-    @Published private(set) var probing: Set<String> = []
+    /// Why a combination just recorded was refused: another shortcut of
+    /// SpaceJumper uses it.
+    @Published private(set) var recordingRefusals: [ShortcutTarget: String] = [:]
+    /// The shortcuts being checked against other apps.
+    @Published private(set) var probing: Set<ShortcutTarget> = []
 
     /// How long a switch slides, in milliseconds; 0 switches at once. For the
     /// shortcuts and swipes.
@@ -217,6 +235,8 @@ final class AppModel: ObservableObject {
             defaults.set(try? JSONEncoder().encode(stored), forKey: Key.appShortcuts)
             defaults.removeObject(forKey: Key.legacyAppModifierPrefix)
         }
+        previousSpaceShortcut = defaults.data(forKey: Key.previousSpaceShortcut)
+            .flatMap { try? JSONDecoder().decode(RecordedShortcut.self, from: $0) }
         switchesOnActivation = defaults.bool(forKey: Key.switchesOnActivation)
         pointerFollowsActivation = defaults.bool(forKey: Key.pointerFollowsActivation)
         animationMilliseconds = defaults.integer(forKey: Key.animationDuration)
@@ -237,6 +257,7 @@ final class AppModel: ObservableObject {
             loadError = "\(error)"
         }
 
+        switcher?.noteSpaces()
         registerHotKeys()
         refresh()
         forceTap.onPress = { [weak self] binding in
@@ -263,6 +284,7 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let current = self.windowServerCurrentSpaces()
+                self.switcher?.noteSpaces()
                 self.spaceChanges.spaceDidChange(to: current, input: self.userInput)
                 self.pointerFollower.spaceChanged(to: current)
                 self.refresh()
@@ -293,6 +315,7 @@ final class AppModel: ObservableObject {
                 // In case an announcement of a Space change was missed.
                 if let self {
                     let current = self.windowServerCurrentSpaces()
+                    self.switcher?.noteSpaces()
                     self.spaceChanges.resynchronize(current)
                     self.pointerFollower.spacesResynchronized(current)
                 }
@@ -451,19 +474,25 @@ final class AppModel: ObservableObject {
         var taken = appShortcuts
         var keys = AppShortcut.suggestedKeys(for: name, taken: taken)
         // A suggestion that a Space shortcut uses (⌃⌘ as their prefix) is skipped.
-        while let candidate = keys, AppShortcut.user(of: candidate, except: identifier, in: [], spaceBindings: spaceBindings,
-                                                     keyCode: KeyboardLayout.keyCode(for:)) != nil {
+        while let candidate = keys, RecordedShortcut.user(of: candidate, among: otherShortcuts(than: .app(identifier)),
+                                                          spaceBindings: spaceBindings,
+                                                          keyCode: KeyboardLayout.keyCode(for:)) != nil {
             taken.append(AppShortcut(keys: candidate, bundleIdentifier: "", name: ""))
             keys = AppShortcut.suggestedKeys(for: name, taken: taken)
         }
         guard let keys else { return }
         appShortcuts.append(AppShortcut(keys: keys, bundleIdentifier: identifier, name: name))
-        probe(identifier)
+        probe(.app(identifier))
     }
 
     func removeAppShortcut(_ shortcut: AppShortcut) {
         appShortcuts.removeAll { $0.bundleIdentifier == shortcut.bundleIdentifier }
-        recordingRefusals[shortcut.bundleIdentifier] = nil
+        recordingRefusals[.app(shortcut.bundleIdentifier)] = nil
+    }
+
+    func removePreviousSpaceShortcut() {
+        previousSpaceShortcut = nil
+        recordingRefusals[.previousSpace] = nil
     }
 
     /// A shortcut field starts recording: SpaceJumper's hotkeys are
@@ -490,60 +519,97 @@ final class AppModel: ObservableObject {
         registerHotKeys()
     }
 
-    /// Gives an app shortcut the combination recorded for it, unless another
+    /// The recorded shortcut of `target`.
+    func recorded(_ target: ShortcutTarget) -> RecordedShortcut? {
+        switch target {
+        case .app(let identifier): appShortcuts.first { $0.bundleIdentifier == identifier }?.recorded
+        case .previousSpace: previousSpaceShortcut
+        }
+    }
+
+    private func setRecorded(_ shortcut: RecordedShortcut, for target: ShortcutTarget) {
+        switch target {
+        case .app(let identifier):
+            guard let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == identifier }) else { return }
+            appShortcuts[index].recorded = shortcut
+        case .previousSpace:
+            previousSpaceShortcut = shortcut
+        }
+    }
+
+    /// The name shown for `target` in a refusal and the log.
+    private func name(of target: ShortcutTarget) -> String {
+        switch target {
+        case .app(let identifier): appShortcuts.first { $0.bundleIdentifier == identifier }?.name ?? identifier
+        case .previousSpace: "Go to the previous Space"
+        }
+    }
+
+    /// Every recorded shortcut except `target`'s, by name.
+    private func otherShortcuts(than target: ShortcutTarget) -> [(name: String, keys: KeyCombination)] {
+        var others = appShortcuts.filter { target != .app($0.bundleIdentifier) }.map { ($0.name, $0.keys) }
+        if target != .previousSpace, let previousSpaceShortcut {
+            others.append(("Go to the previous Space", previousSpaceShortcut.keys))
+        }
+        return others
+    }
+
+    /// Gives a shortcut the combination recorded for it, unless another
     /// shortcut of SpaceJumper uses it, and checks it against other apps.
     /// Returns false when it was refused (`recordingRefusals` says why).
     @discardableResult
-    func record(_ keys: KeyCombination, for bundleIdentifier: String) -> Bool {
-        guard let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return false }
-        let spaceBindings = HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled,
-                                                  desktopKeys: desktopKeysEnabled)
-        if let user = AppShortcut.user(of: keys, except: bundleIdentifier, in: appShortcuts, spaceBindings: spaceBindings,
-                                       keyCode: KeyboardLayout.keyCode(for:)) {
-            recordingRefusals[bundleIdentifier] = "\(keys.name) is already the shortcut of \(user)."
+    func record(_ keys: KeyCombination, for target: ShortcutTarget) -> Bool {
+        if case .app(let identifier) = target, !appShortcuts.contains(where: { $0.bundleIdentifier == identifier }) {
             return false
         }
-        recordingRefusals[bundleIdentifier] = nil
-        guard appShortcuts[index].keys != keys else { return true }
-        appShortcuts[index] = AppShortcut(keys: keys, bundleIdentifier: bundleIdentifier, name: appShortcuts[index].name)
-        probe(bundleIdentifier)
+        let spaceBindings = HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled,
+                                                  desktopKeys: desktopKeysEnabled)
+        if let user = RecordedShortcut.user(of: keys, among: otherShortcuts(than: target), spaceBindings: spaceBindings,
+                                            keyCode: KeyboardLayout.keyCode(for:)) {
+            recordingRefusals[target] = "\(keys.name) is already the shortcut of \(user)."
+            return false
+        }
+        recordingRefusals[target] = nil
+        guard recorded(target)?.keys != keys else { return true }
+        setRecorded(RecordedShortcut(keys: keys), for: target)
+        probe(target)
         return true
     }
 
-    /// Checks an app shortcut against other apps (`ShortcutProber`). While
-    /// the check runs, SpaceJumper's hotkeys are unregistered, so that its
-    /// own does not take the press. When another app takes it, that app acts
-    /// on the press.
-    func probe(_ bundleIdentifier: String) {
-        guard let shortcut = appShortcuts.first(where: { $0.bundleIdentifier == bundleIdentifier }),
-              let keyCode = KeyboardLayout.keyCode(for: shortcut.keys.key) else { return }
-        let binding = HotKeyBinding(name: shortcut.keys.name, keyCode: keyCode, modifiers: shortcut.keys.modifiers,
-                                    action: .app(bundleIdentifier))
-        probing.insert(bundleIdentifier)
+    /// Checks a shortcut against other apps (`ShortcutProber`). While the
+    /// check runs, SpaceJumper's hotkeys are unregistered, so that its own
+    /// does not take the press. When another app takes it, that app acts on
+    /// the press.
+    func probe(_ target: ShortcutTarget) {
+        guard let shortcut = recorded(target), let keyCode = KeyboardLayout.keyCode(for: shortcut.keys.key) else { return }
+        probing.insert(target)
         hotKeys.unregisterAll()
         forceTap.update([])
-        prober.probe(keyCode: keyCode, flags: binding.keyboardEventFlags) { [weak self] free in
+        prober.probe(keyCode: keyCode,
+                     flags: HotKeyBinding.keyboardEventFlags(keyCode: keyCode, modifiers: shortcut.keys.modifiers)) { [weak self] free in
             guard let self else { return }
-            probing.remove(bundleIdentifier)
-            if let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
-               appShortcuts[index].keys == shortcut.keys {
-                let result: AppShortcut.Probe = switch free {
+            probing.remove(target)
+            if var current = recorded(target), current.keys == shortcut.keys {
+                let result: RecordedShortcut.Probe = switch free {
                 case true?: .free
                 case false?: .taken
                 case nil: .unchecked
                 }
-                log.info("shortcut \(shortcut.keys.name, privacy: .public) for \(shortcut.name, privacy: .public): \(result.rawValue, privacy: .public)")
-                appShortcuts[index].probe = result
-                if result != .taken { appShortcuts[index].takesFromOtherApps = false }
+                log.info("shortcut \(shortcut.keys.name, privacy: .public) for \(self.name(of: target), privacy: .public): \(result.rawValue, privacy: .public)")
+                current.probe = result
+                if result != .taken { current.takesFromOtherApps = false }
+                setRecorded(current, for: target)
             }
             registerHotKeys()
         }
     }
 
-    /// The user's choice to take a shortcut from the other app that uses it.
-    func setTakesFromOtherApps(_ takes: Bool, for bundleIdentifier: String) {
-        guard let index = appShortcuts.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
-        appShortcuts[index].takesFromOtherApps = takes
+    /// The user's choice to force a shortcut to take priority over the other
+    /// app that uses it.
+    func setTakesFromOtherApps(_ takes: Bool, for target: ShortcutTarget) {
+        guard var shortcut = recorded(target) else { return }
+        shortcut.takesFromOtherApps = takes
+        setRecorded(shortcut, for: target)
     }
 
     private func follow(_ app: NSRunningApplication, _ switcher: SpaceSwitcher) {
@@ -561,12 +627,14 @@ final class AppModel: ObservableObject {
     /// The shortcuts registered with `RegisterEventHotKey`.
     private var hotKeyBindings: [HotKeyBinding] {
         HotKeyBinding.enabled(prefix: modifierPrefix, arrowKeys: arrowKeysEnabled, desktopKeys: desktopKeysEnabled)
+            + HotKeyBinding.previousSpace(previousSpaceShortcut, registration: .hotKey, keyCode: KeyboardLayout.keyCode(for:))
             + HotKeyBinding.appKeys(appShortcuts, registration: .hotKey, keyCode: KeyboardLayout.keyCode(for:))
     }
 
-    /// The app shortcuts taken from other apps with the force tap.
+    /// The recorded shortcuts forced to take priority, for the force tap.
     private var tappedBindings: [HotKeyBinding] {
-        HotKeyBinding.appKeys(appShortcuts, registration: .tap, keyCode: KeyboardLayout.keyCode(for:))
+        HotKeyBinding.previousSpace(previousSpaceShortcut, registration: .tap, keyCode: KeyboardLayout.keyCode(for:))
+            + HotKeyBinding.appKeys(appShortcuts, registration: .tap, keyCode: KeyboardLayout.keyCode(for:))
     }
 
     /// The shortcuts in use, as the Settings window lists them.
@@ -793,6 +861,9 @@ final class AppModel: ObservableObject {
             .init("Numbering", spaceNumbering.title),
             .init("Trackpad swipes", swipesEnabled ? "on" : "off"),
             .init("Wrap around", wrapsAround ? "on" : "off"),
+            .init("Go to the previous Space", previousSpaceShortcut.map { shortcut in
+                "\(shortcut.keys.name) (\(shortcut.registration == .tap ? "taken, forced to take priority" : shortcut.registration == .none ? "taken, not registered" : shortcut.probe.rawValue))"
+            } ?? "none"),
             .init("App shortcuts", appShortcuts.isEmpty ? "none"
                   : appShortcuts.map { shortcut in
                       let state = switch shortcut.registration {
@@ -904,6 +975,8 @@ final class AppModel: ObservableObject {
         case .move(let direction): switcher.move(direction)
         case .desktop(let number): switcher.goToSpace(numbered: number)
         case .app(let bundleIdentifier): jump(toApp: bundleIdentifier)
+        case .previousSpace:
+            if switcher.goToPreviousSpace() == nil { log.info("no previous Space") }
         }
         refresh()
     }

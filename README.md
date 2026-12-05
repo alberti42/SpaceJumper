@@ -63,6 +63,10 @@ you set it.
   ← or → to move one Space, or by 1 … 9 to go to the Space with that number. The modifier
   keys are ⌃ (the default, as in macOS's own Mission Control shortcuts), ⌃⌥,
   ⌃⌘, ⌥⌘ or ⌃⌥⌘, the same for both groups. Either group can be switched off.
+- **Previous Space**: a shortcut you record in Settings → Spaces goes back
+  to the Space you were on before, on the display under the pointer; pressed
+  again, it returns. It has no keys until you record some, and it gets the
+  same check against other apps as the app shortcuts.
 - **App shortcuts**: in Settings → Apps, give an app a shortcut (⌃⌘M for
   MailMate, for example) that switches to the Space with the app's frontmost
   window, full-screen or not, and brings the app forward. An app that is not

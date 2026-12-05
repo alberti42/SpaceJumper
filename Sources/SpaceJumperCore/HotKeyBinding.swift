@@ -8,6 +8,8 @@ public struct HotKeyBinding: Equatable, Sendable {
         case desktop(Int)
         /// Jump to the app with this bundle identifier.
         case app(String)
+        /// Go back to the previous Space of the display.
+        case previousSpace
     }
 
     /// As shown in the menu and the log, e.g. "⌃←" or "⌃3".
@@ -26,9 +28,11 @@ public struct HotKeyBinding: Equatable, Sendable {
 
     /// The `CGEventFlags` of the key-down event the keyboard sends for this
     /// shortcut. Arrow keys add the fn and numeric-pad flags to every event.
-    public var keyboardEventFlags: UInt64 {
+    public var keyboardEventFlags: UInt64 { Self.keyboardEventFlags(keyCode: keyCode, modifiers: modifiers) }
+
+    public static func keyboardEventFlags(keyCode: Int, modifiers: Int) -> UInt64 {
         KeyCombination.eventFlags(modifiers)
-            | (Self.arrowKeyCodes.contains(keyCode) ? EventFlag.function | EventFlag.numericPad : 0)
+            | (arrowKeyCodes.contains(keyCode) ? EventFlag.function | EventFlag.numericPad : 0)
     }
 
     static let arrowKeyCodes: Set<Int> = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow]
@@ -62,6 +66,15 @@ public struct HotKeyBinding: Equatable, Sendable {
                               action: .app(shortcut.bundleIdentifier))
             }
         }
+    }
+
+    /// The binding of the shortcut that goes back to the previous Space, if
+    /// it is recorded and SpaceJumper listens for it as `registration` says.
+    public static func previousSpace(_ shortcut: RecordedShortcut?, registration: RecordedShortcut.Registration,
+                                     keyCode: (KeyCombination.Key) -> Int?) -> [HotKeyBinding] {
+        guard let shortcut, shortcut.registration == registration, let code = keyCode(shortcut.keys.key) else { return [] }
+        return [HotKeyBinding(name: shortcut.keys.name, keyCode: code, modifiers: shortcut.keys.modifiers,
+                              action: .previousSpace)]
     }
 
     /// The bindings for the groups the user has switched on.

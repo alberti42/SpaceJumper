@@ -36,20 +36,29 @@ import Testing
         #expect(AppShortcut.suggestedKeys(for: "Mail", taken: all) == nil)
     }
 
-    @Test func findsAnotherAppShortcutWithTheSameKeys() {
-        let user = AppShortcut.user(of: mail.keys, except: music.bundleIdentifier, in: [mail, music],
-                                    spaceBindings: [], keyCode: { _ in nil })
+    @Test func findsAnotherShortcutWithTheSameKeys() {
+        let user = RecordedShortcut.user(of: mail.keys, among: [(mail.name, mail.keys), (music.name, music.keys)],
+                                         spaceBindings: [], keyCode: { _ in nil })
         #expect(user == "MailMate")
-        #expect(AppShortcut.user(of: mail.keys, except: mail.bundleIdentifier, in: [mail, music],
-                                 spaceBindings: [], keyCode: { _ in nil }) == nil)
+        #expect(RecordedShortcut.user(of: mail.keys, among: [(music.name, music.keys)],
+                                      spaceBindings: [], keyCode: { _ in nil }) == nil)
     }
 
     @Test func findsASpaceShortcutWithTheSameKey() {
         let keys = KeyCombination(.character("2"), modifiers: controlKey)
-        let user = AppShortcut.user(of: keys, except: mail.bundleIdentifier, in: [mail],
-                                    spaceBindings: HotKeyBinding.desktopKeys(.control),
-                                    keyCode: { $0 == .character("2") ? kVK_ANSI_2 : nil })
+        let user = RecordedShortcut.user(of: keys, among: [], spaceBindings: HotKeyBinding.desktopKeys(.control),
+                                         keyCode: { $0 == .character("2") ? kVK_ANSI_2 : nil })
         #expect(user == "SpaceJumper's ⌃2")
+    }
+
+    @Test func previousSpaceBindingFollowsTheRegistration() {
+        let keys = KeyCombination(.code(kVK_ANSI_Grave, label: "`"), modifiers: controlKey)
+        let shortcut = RecordedShortcut(keys: keys, probe: .free)
+        let keyCode: (KeyCombination.Key) -> Int? = { if case .code(let c, _) = $0 { c } else { nil } }
+        #expect(HotKeyBinding.previousSpace(shortcut, registration: .hotKey, keyCode: keyCode)
+            == [HotKeyBinding(name: "⌃`", keyCode: kVK_ANSI_Grave, modifiers: controlKey, action: .previousSpace)])
+        #expect(HotKeyBinding.previousSpace(shortcut, registration: .tap, keyCode: keyCode).isEmpty)
+        #expect(HotKeyBinding.previousSpace(nil, registration: .hotKey, keyCode: keyCode).isEmpty)
     }
 
     @Test func registrationFollowsTheProbe() {

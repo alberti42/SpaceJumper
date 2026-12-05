@@ -388,3 +388,89 @@ private func makeAnimatedSwitcher(current: UInt64 = 1) -> (SpaceSwitcher, FakeSe
         #expect(server.calls == [.show([475]), .setCurrent(475, display: "A"), .hide([1, 600, 610])])
     }
 }
+
+@Suite struct PreviousSpaceTests {
+    @Test func historyKeepsTheSpaceBeforeTheCurrentOne() {
+        var history = SpaceHistory()
+        history.note(1, on: "A")
+        #expect(history.previous(on: "A") == nil)
+        history.note(1, on: "A")
+        #expect(history.previous(on: "A") == nil)
+        history.note(475, on: "A")
+        #expect(history.previous(on: "A") == 1)
+        history.note(610, on: "A")
+        #expect(history.previous(on: "A") == 475)
+    }
+
+    @Test func eachDisplayHasItsOwnHistory() {
+        var history = SpaceHistory()
+        history.note(1, on: "A")
+        history.note(475, on: "A")
+        history.note(7, on: "B")
+        history.note(8, on: "B")
+        #expect(history.previous(on: "A") == 1)
+        #expect(history.previous(on: "B") == 7)
+    }
+
+    @Test func nothingBeforeTheFirstChange() {
+        let (switcher, server, _) = makeSwitcher(current: 1)
+        switcher.noteSpaces()
+        #expect(switcher.goToPreviousSpace() == nil)
+        #expect(server.calls.isEmpty)
+    }
+
+    @Test func goesBackAndForthAfterOwnSwitches() {
+        let (switcher, server, clock) = makeSwitcher(current: 1)
+        switcher.goToSpace(numbered: 4)
+        server.displays = [display("A", current: 610, spaces: mainSpaces)]
+        clock.advance(1)
+        #expect(switcher.goToPreviousSpace() == 1)
+        server.displays = [display("A", current: 1, spaces: mainSpaces)]
+        clock.advance(1)
+        #expect(switcher.goToPreviousSpace() == 610)
+    }
+
+    /// A change made elsewhere (the Dock, Mission Control) is noted when the
+    /// app announces it.
+    @Test func followsChangesMadeElsewhere() {
+        let (switcher, server, _) = makeSwitcher(current: 1)
+        switcher.noteSpaces()
+        server.displays = [display("A", current: 600, spaces: mainSpaces)]
+        switcher.noteSpaces()
+        #expect(switcher.goToPreviousSpace() == 1)
+    }
+
+    /// Right after a switch WindowServer can still report the old Space; that
+    /// is not a change back.
+    @Test func aStaleReportDuringThePendingIntervalIsNoChange() {
+        let (switcher, server, clock) = makeSwitcher(current: 1)
+        switcher.move(.right)
+        clock.advance(0.1)
+        switcher.noteSpaces() // WindowServer still reports 1
+        server.displays = [display("A", current: 475, spaces: mainSpaces)]
+        clock.advance(1)
+        #expect(switcher.goToPreviousSpace() == 1)
+    }
+
+    @Test func aRemovedSpaceIsNotGoneBackTo() {
+        let (switcher, server, clock) = makeSwitcher(current: 475)
+        switcher.move(.right) // 475 -> 600
+        server.displays = [display("A", current: 600, spaces: [(1, 0), (600, 4), (610, 0)])]
+        clock.advance(1)
+        #expect(switcher.goToPreviousSpace() == nil)
+    }
+
+    @Test func actsOnTheDisplayUnderThePointer() {
+        let server = FakeServer(displays: [display("A", current: 1, spaces: mainSpaces),
+                                           display("B", current: 7, spaces: [(7, 0), (8, 0)])], activeDisplay: "A")
+        let clock = Clock()
+        let switcher = SpaceSwitcher(server: server, now: { clock.now })
+        switcher.noteSpaces()
+        server.displays = [display("A", current: 475, spaces: mainSpaces),
+                           display("B", current: 8, spaces: [(7, 0), (8, 0)])]
+        switcher.noteSpaces()
+        server.pointer = "B"
+        #expect(switcher.goToPreviousSpace() == 7)
+        #expect(server.calls.first == .show([7]))
+    }
+}

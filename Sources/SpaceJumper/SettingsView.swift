@@ -86,6 +86,27 @@ private struct SpacesPane: View {
                     Text("Go to a Space by number")
                     Text("\(prefix)1 … \(prefix)9")
                 }
+                LabeledContent {
+                    HStack {
+                        ShortcutField(keys: model.previousSpaceShortcut?.keys,
+                                      onBegin: { model.beginRecording() },
+                                      onEnd: { model.endRecording() },
+                                      onRecord: { model.record($0, for: .previousSpace) })
+                            .frame(width: 130, height: 22)
+                        Button {
+                            model.removePreviousSpaceShortcut()
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(model.previousSpaceShortcut == nil)
+                        .help("Remove the shortcut")
+                    }
+                } label: {
+                    Text("Go to the previous Space")
+                    Text("Back to the Space you were on before, on the display under the pointer; pressed again, it returns. Click the field and press keys to set it.")
+                }
+                ShortcutStatus(model: model, target: .previousSpace, shortcut: model.previousSpaceShortcut)
                 Picker(selection: $model.spaceNumbering) {
                     ForEach(SpaceNumbering.allCases, id: \.self) { numbering in
                         Text(numbering.title).tag(numbering)
@@ -176,7 +197,7 @@ private struct AppsPane: View {
                 }
             }
             Section {
-                let unchecked = model.appShortcuts.filter { $0.probe == .unchecked && !model.probing.contains($0.bundleIdentifier) }
+                let unchecked = model.appShortcuts.filter { $0.probe == .unchecked && !model.probing.contains(.app($0.bundleIdentifier)) }
                 if !unchecked.isEmpty {
                     HStack {
                         Text(GestureTap.hasAccessibilityPermission
@@ -185,7 +206,7 @@ private struct AppsPane: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button(unchecked.count == 1 ? "Check" : "Check All") {
-                            unchecked.forEach { model.probe($0.bundleIdentifier) }
+                            unchecked.forEach { model.probe(.app($0.bundleIdentifier)) }
                         }
                         .disabled(!GestureTap.hasAccessibilityPermission)
                     }
@@ -204,7 +225,7 @@ private struct AppsPane: View {
                             ShortcutField(keys: shortcut.keys,
                                           onBegin: { model.beginRecording() },
                                           onEnd: { model.endRecording() },
-                                          onRecord: { model.record($0, for: shortcut.bundleIdentifier) })
+                                          onRecord: { model.record($0, for: .app(shortcut.bundleIdentifier)) })
                                 .frame(width: 130, height: 22)
                             Button {
                                 model.removeAppShortcut(shortcut)
@@ -214,7 +235,7 @@ private struct AppsPane: View {
                             .buttonStyle(.borderless)
                             .help("Remove the shortcut for \(shortcut.name)")
                         }
-                        AppShortcutStatus(model: model, shortcut: shortcut)
+                        ShortcutStatus(model: model, target: .app(shortcut.bundleIdentifier), shortcut: shortcut.recorded)
                     }
                 }
                 HStack {
@@ -235,19 +256,25 @@ private struct AppsPane: View {
     }
 }
 
-/// What SpaceJumper knows about an app shortcut, below its row: a refused
-/// recording, the check against other apps, and keys that other apps need.
-private struct AppShortcutStatus: View {
+/// What SpaceJumper knows about a recorded shortcut, below its row: a
+/// refused recording, the check against other apps, and keys that other apps
+/// need.
+private struct ShortcutStatus: View {
     @ObservedObject var model: AppModel
-    let shortcut: AppShortcut
-
-    private var keys: String { shortcut.keys.name }
+    let target: ShortcutTarget
+    let shortcut: RecordedShortcut?
 
     var body: some View {
-        if let refusal = model.recordingRefusals[shortcut.bundleIdentifier] {
+        if let refusal = model.recordingRefusals[target] {
             Label(refusal, systemImage: "exclamationmark.triangle")
         }
-        if model.probing.contains(shortcut.bundleIdentifier) {
+        if let shortcut { status(shortcut) }
+    }
+
+    @ViewBuilder
+    private func status(_ shortcut: RecordedShortcut) -> some View {
+        let keys = shortcut.keys.name
+        if model.probing.contains(target) {
             HStack {
                 ProgressView().controlSize(.small)
                 Text("Checking whether another app uses \(keys)…").foregroundStyle(.secondary)
@@ -260,9 +287,9 @@ private struct AppShortcutStatus: View {
                 HStack {
                     Toggle("Force \(keys) to take priority over the other app", isOn: Binding(
                         get: { shortcut.takesFromOtherApps },
-                        set: { model.setTakesFromOtherApps($0, for: shortcut.bundleIdentifier) }))
+                        set: { model.setTakesFromOtherApps($0, for: target) }))
                     Spacer()
-                    Button("Check Again") { model.probe(shortcut.bundleIdentifier) }
+                    Button("Check Again") { model.probe(target) }
                 }
                 if shortcut.takesFromOtherApps, model.forceTapNeedsAccess {
                     HStack {

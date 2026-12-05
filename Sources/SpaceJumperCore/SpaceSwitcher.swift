@@ -31,6 +31,7 @@ public final class SpaceSwitcher {
     private let now: () -> Date
     private let animator: SlideAnimator
     private var pending: (display: String, space: UInt64, time: Date)?
+    private var history = SpaceHistory()
 
     /// `now` is the clock for the pending interval and `animator` runs slides;
     /// tests pass their own.
@@ -97,6 +98,29 @@ public final class SpaceSwitcher {
         return target
     }
 
+    /// Goes back to the Space the active display showed before its current
+    /// one. Returns the Space switched to, or nil when there is none or it no
+    /// longer exists. Pressed again, it returns to where it came from.
+    @discardableResult
+    public func goToPreviousSpace() -> UInt64? {
+        guard let display = activeDisplay(), let target = history.previous(on: display.identifier),
+              display.spaces.contains(where: { $0.id == target })
+        else { return nil }
+        switchTo(target, on: display)
+        return target
+    }
+
+    /// Notes the current Space of every display in the history of
+    /// `goToPreviousSpace`. Call it when the Space changed, whoever changed
+    /// it; a switch made by the switcher is noted by `switchTo` as well. A
+    /// switch still pending counts with its new Space, so that WindowServer
+    /// reporting the old one shortly after does not count as a change back.
+    public func noteSpaces() {
+        for display in displays() {
+            history.note(currentSpace(of: display), on: display.identifier)
+        }
+    }
+
     /// Switches to the Space of the frontmost window of process `pid` that
     /// appears on activation (see `ActivationTarget.find`), for an app that
     /// was just activated. Returns the Space switched to, or nil when such a
@@ -126,6 +150,8 @@ public final class SpaceSwitcher {
         let current = currentSpace(of: display)
         guard space != current else { return }
         log.info("switch \(current, privacy: .public) -> \(space, privacy: .public) on \(display.identifier, privacy: .public)")
+        history.note(current, on: display.identifier)
+        history.note(space, on: display.identifier)
         let others = display.spaces.map(\.id).filter { $0 != space }
         guard animationDuration > 0 else {
             server.showSpaces([space])

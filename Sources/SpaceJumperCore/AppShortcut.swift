@@ -15,32 +15,18 @@ public struct AppShortcut: Codable, Equatable, Hashable, Identifiable, Sendable 
 
     public var id: String { bundleIdentifier }
 
-    /// The check against other apps: SpaceJumper posts the key press and
-    /// watches whether it gets past the hotkeys of other apps.
-    public enum Probe: String, Codable, Sendable {
-        /// Not checked: added before the check existed, or checked without
-        /// Accessibility access.
-        case unchecked
-        case free
-        /// Another app took the key press.
-        case taken
-    }
+    public typealias Probe = RecordedShortcut.Probe
+    public typealias Registration = RecordedShortcut.Registration
 
-    /// How SpaceJumper listens for a shortcut.
-    public enum Registration: Equatable, Sendable {
-        /// `RegisterEventHotKey`.
-        case hotKey
-        /// An event tap before the other apps' hotkeys, which takes the key
-        /// press from them.
-        case tap
-        /// Taken by another app, and the user did not choose to take it.
-        case none
-    }
+    public var registration: Registration { recorded.registration }
 
-    public var registration: Registration {
-        switch probe {
-        case .unchecked, .free: .hotKey
-        case .taken: takesFromOtherApps ? .tap : .none
+    /// The keys with the check's result and the user's choice.
+    public var recorded: RecordedShortcut {
+        get { RecordedShortcut(keys: keys, probe: probe, takesFromOtherApps: takesFromOtherApps) }
+        set {
+            keys = newValue.keys
+            probe = newValue.probe
+            takesFromOtherApps = newValue.takesFromOtherApps
         }
     }
 
@@ -65,20 +51,6 @@ public struct AppShortcut: Codable, Equatable, Hashable, Identifiable, Sendable 
         return (fromName + letters).lazy
             .map { KeyCombination(.character($0), modifiers: modifiers) }
             .first { !used.contains($0) }
-    }
-
-    /// Who else in SpaceJumper uses `keys`: another app shortcut, or one of the
-    /// Space shortcuts in `spaceBindings`. `keyCode` gives the key that a
-    /// combination uses on the current layout.
-    public static func user(of keys: KeyCombination, except bundleIdentifier: String, in shortcuts: [AppShortcut],
-                            spaceBindings: [HotKeyBinding], keyCode: (KeyCombination.Key) -> Int?) -> String? {
-        if let other = shortcuts.first(where: { $0.bundleIdentifier != bundleIdentifier && $0.keys == keys }) {
-            return other.name
-        }
-        guard let code = keyCode(keys.key),
-              let binding = spaceBindings.first(where: { $0.keyCode == code && $0.modifiers == keys.modifiers })
-        else { return nil }
-        return "SpaceJumper's \(binding.name)"
     }
 
     /// Reads the stored list. Up to v0.9.0-beta.1 a shortcut held a letter,

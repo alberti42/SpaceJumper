@@ -8,7 +8,8 @@ import SwiftUI
 /// are held, records at the first other key, and Esc cancels. A key without
 /// ⌘, ⌃ or ⌥ (other than an F-key) is not recorded.
 struct ShortcutField: NSViewRepresentable {
-    let keys: KeyCombination
+    /// nil shows "Click to record".
+    let keys: KeyCombination?
     let onBegin: () -> Void
     let onEnd: () -> Void
     let onRecord: (KeyCombination) -> Void

@@ -85,8 +85,8 @@ private struct SpacesPane: View {
                 }
                 if let problem = SpaceModifiers.problem(model.spaceModifiers) {
                     Label(problem == .commandAlone
-                          ? "With ⌘ alone, the shortcuts take keys from every app: ⌘← ⌘→ go to the start and end of a line, and ⌘1 … ⌘9 switch tabs in many apps."
-                          : "With ⌥ alone, the shortcuts take keys from every app: ⌥← ⌥→ move by word, and ⌥1 … ⌥9 type characters (⌥2 types ™).",
+                          ? "Without ⌃ or ⌥, the shortcuts take keys from every app: ⌘← ⌘→ go to the start and end of a line, and ⌘1 … ⌘9 are menu shortcuts in many apps (tabs in browsers such as Safari and Firefox, views in Finder)."
+                          : "Without ⌃ or ⌘, the shortcuts take keys from every app: ⌥← ⌥→ move by word, and ⌥1 … ⌥9 type characters (⌥2 types ™).",
                           systemImage: "info.circle")
                         .foregroundStyle(.secondary)
                 }
@@ -176,9 +176,9 @@ private struct SpacesPane: View {
                     .formFooter()
             }
 
-            if !model.clashes.isEmpty {
+            if !model.spaceShortcutClashes.isEmpty {
                 Section {
-                    ForEach(model.clashes, id: \.description) { clash in
+                    ForEach(model.spaceShortcutClashes, id: \.description) { clash in
                         Label(clash.description, systemImage: "exclamationmark.triangle")
                     }
                     LabeledContent {
@@ -288,6 +288,18 @@ private struct ShortcutStatus: View {
             Label(refusal, systemImage: "exclamationmark.triangle")
         }
         if let shortcut { status(shortcut) }
+        let clashes = model.clashes(of: target)
+        if !clashes.isEmpty {
+            ForEach(clashes, id: \.description) { clash in
+                Label(clash.description, systemImage: "exclamationmark.triangle")
+            }
+            HStack {
+                Text("macOS reacts to the same keys. Turn its shortcut off in System Settings → Keyboard → Keyboard Shortcuts, or record other keys.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Open Keyboard Shortcuts…") { model.openKeyboardShortcutsSettings() }
+            }
+        }
     }
 
     @ViewBuilder
@@ -331,9 +343,9 @@ private struct ShortcutStatus: View {
     private static func text(_ problem: KeyCombination.Problem) -> String {
         switch problem {
         case .needsModifier: "Without ⌘, ⌃ or ⌥ the key no longer types in any app."
-        case .menuShortcut: "With ⌘ alone, the shortcut takes the menu shortcut with the same keys from every app (⌘Q quits, ⌘W closes)."
-        case .typesCharacter: "With ⌥ alone, the shortcut takes a key that types a character from every app (⌥E types an accent)."
-        case .textEditing: "With ⌃ alone, the shortcut takes a text editing key from every app (⌃A and ⌃E go to the start and end of a line)."
+        case .menuShortcut: "Without ⌃ or ⌥, the shortcut takes the menu shortcut with the same keys from every app (⌘Q quits, ⌘W closes)."
+        case .typesCharacter: "Without ⌃ or ⌘, the shortcut takes a key that types a character from every app (⌥E types an accent)."
+        case .textEditing: "Without ⌥ or ⌘, the shortcut takes a text editing key from every app (⌃A and ⌃E go to the start and end of a line)."
         }
     }
 }

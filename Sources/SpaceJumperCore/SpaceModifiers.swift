@@ -11,7 +11,8 @@ public enum SpaceModifiers {
         /// No ⌃, ⌥ or ⌘: the arrows and digits would no longer type. Refused.
         case needsModifier
         /// ⌘ or ⇧⌘ alone: ⌘← ⌘→ go to the start and end of a line, ⌘1 … ⌘9
-        /// switch tabs in many apps.
+        /// are menu shortcuts in many apps (tabs in Safari and Firefox,
+        /// checked by the user on 2026-12-06; views in Finder).
         case commandAlone
         /// ⌥ or ⇧⌥ alone: ⌥← ⌥→ move by word, ⌥1 … ⌥9 type characters.
         case optionAlone

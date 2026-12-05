@@ -550,6 +550,27 @@ final class AppModel: ObservableObject {
         return refusal
     }
 
+    /// The clashes with macOS shortcuts of ← → and 1–9, for the Spaces pane.
+    var spaceShortcutClashes: [ShortcutClash] {
+        clashes.filter {
+            switch $0.binding.action {
+            case .move, .desktop: true
+            case .app, .previousSpace: false
+            }
+        }
+    }
+
+    /// The clashes with macOS shortcuts of a recorded shortcut, for its row.
+    func clashes(of target: ShortcutTarget) -> [ShortcutClash] {
+        clashes.filter {
+            switch ($0.binding.action, target) {
+            case (.app(let identifier), .app(let wanted)): identifier == wanted
+            case (.previousSpace, .previousSpace): true
+            default: false
+            }
+        }
+    }
+
     /// The recorded shortcut of `target`.
     func recorded(_ target: ShortcutTarget) -> RecordedShortcut? {
         switch target {

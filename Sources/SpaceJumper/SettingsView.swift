@@ -345,6 +345,7 @@ private struct ShortcutStatus: View {
         case .needsModifier: "Without ⌘, ⌃ or ⌥ the key no longer types in any app."
         case .menuShortcut: "Without ⌃ or ⌥, the shortcut takes the menu shortcut with the same keys from every app (⌘Q quits, ⌘W closes)."
         case .typesCharacter: "Without ⌃ or ⌘, the shortcut takes a key that types a character from every app (⌥E types an accent)."
+        case .textNavigation: "Without ⌃, the shortcut takes text navigation from every app (⌥← moves by word, ⌘← goes to the start of the line)."
         case .textEditing: "Without ⌥ or ⌘, the shortcut takes a text editing key from every app (⌃A and ⌃E go to the start and end of a line)."
         }
     }

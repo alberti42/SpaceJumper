@@ -74,8 +74,12 @@ public struct KeyCombination: Codable, Equatable, Hashable, Sendable {
         case needsModifier
         /// ⌘ or ⇧⌘ alone: takes app menu shortcuts such as ⌘Q.
         case menuShortcut
-        /// ⌥ or ⇧⌥ alone: takes keys that type characters (⌥E types an accent).
+        /// ⌥ or ⇧⌥ alone on a key that types: takes keys that type characters
+        /// (⌥E types an accent, ⌥Space a non-breaking space).
         case typesCharacter
+        /// ⌥ or ⌘ alone (⇧ aside) on an arrow: takes text navigation (⌥←
+        /// moves by word, ⌘← to the start of the line).
+        case textNavigation
         /// ⌃ or ⇧⌃ alone on a letter: takes text editing keys such as ⌃A and ⌃E.
         case textEditing
     }
@@ -84,13 +88,34 @@ public struct KeyCombination: Codable, Equatable, Hashable, Sendable {
         let command = modifiers & cmdKey != 0, control = modifiers & controlKey != 0, option = modifiers & optionKey != 0
         if !command && !control && !option { return isFunctionKey ? nil : .needsModifier }
         if isFunctionKey { return nil }
+        if isArrow, !control, command != option { return .textNavigation }
         if command && !control && !option { return .menuShortcut }
-        if option && !command && !control { return .typesCharacter }
+        if option && !command && !control { return typesCharacters ? .typesCharacter : nil }
         if control && !command && !option, case .character(let character) = key, character.isLetter { return .textEditing }
         return nil
     }
 
+    var isArrow: Bool {
+        if case .code(let keyCode, _) = key { return Self.arrowKeyCodes.contains(keyCode) }
+        return false
+    }
+
+    /// Whether the key types a character: letters, digits, punctuation, the
+    /// space bar and the keypad's digits and signs; not Return, Tab, Esc,
+    /// the delete keys, the arrows and the navigation keys.
+    var typesCharacters: Bool {
+        guard case .code(let keyCode, _) = key else { return true }
+        return !Self.nonTypingKeyCodes.contains(keyCode)
+    }
+
     // MARK: Keys
+
+    static let arrowKeyCodes: Set<Int> = [kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow]
+
+    static let nonTypingKeyCodes: Set<Int> = arrowKeyCodes.union(functionKeyCodes).union([
+        kVK_Return, kVK_Tab, kVK_Delete, kVK_ForwardDelete, kVK_Escape, kVK_Home, kVK_End,
+        kVK_PageUp, kVK_PageDown, kVK_Help, kVK_ANSI_KeypadEnter, kVK_ANSI_KeypadClear,
+    ])
 
     static let functionKeyCodes: Set<Int> = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9,
                                              kVK_F10, kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17,

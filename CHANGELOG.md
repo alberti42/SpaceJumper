@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
 Thanks to [@BitCalSaul](https://github.com/BitCalSaul), [@peraperkan](https://github.com/peraperkan) and [@jqtmviyu](https://github.com/jqtmviyu) for their suggestions and feedback in the issues: the shortcut to the previous Space ([#2](https://github.com/alberti42/SpaceJumper/issues/2)), switching the Space on the display under the pointer and the pointer that follows the focus ([#3](https://github.com/alberti42/SpaceJumper/issues/3)), the recorded modifier keys and key combinations, and the menu-bar labels for every Space ([#4](https://github.com/alberti42/SpaceJumper/issues/4)).
 
 ### Added
@@ -172,7 +174,8 @@ Thanks to [@BitCalSaul](https://github.com/BitCalSaul), [@peraperkan](https://gi
 - Open at Login, through a login helper registered with macOS.
 - Software updates through [Sparkle](https://sparkle-project.org). SpaceJumper checks for a new version once a week; Check for Updates in the menu checks at once, and "Check for updates automatically" in Settings → General turns the weekly check on or off.
 
-[Unreleased]: https://github.com/alberti42/SpaceJumper/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/alberti42/SpaceJumper/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/alberti42/SpaceJumper/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/alberti42/SpaceJumper/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/alberti42/SpaceJumper/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/alberti42/SpaceJumper/compare/v0.7.0...v0.7.1

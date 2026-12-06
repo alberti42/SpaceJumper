@@ -24,10 +24,23 @@ enabled, as it is on every Mac by default: you do not need to turn it off.
 macOS has no setting to turn off the animation that plays when you switch
 Spaces. "Reduce motion" replaces the slide with a cross-fade, which is still an
 animation. SpaceJumper switches with no animation at all: the new Space
-appears at once. If you prefer a slide, SpaceJumper draws its own, as long as
-you set it.
+appears at once. If you prefer a slide, set its duration: SpaceJumper slides
+the Spaces through the same WindowServer operations the Dock uses, and you
+choose how long the slide takes.
 
-<p align="center"><img src="Images/Menu.png" width="260" alt="SpaceJumper's menu-bar item showing the Spaces 1 to 4 with Space 1 current, and its menu: Desktop 1 of 4, Settings…, About SpaceJumper, Copy Diagnostics…, Check for Updates…, Quit SpaceJumper"></p>
+<table>
+  <tr>
+    <td valign="middle" width="40%"><img src="Images/Menu.png" width="100%" alt="SpaceJumper's menu-bar item showing the Spaces 1 to 4 with Space 1 current, and its menu: Desktop 1 of 4, Settings…, About SpaceJumper, Copy Diagnostics…, Check for Updates…, Quit SpaceJumper"></td>
+    <td valign="middle" width="60%">
+      <p>The menu-bar item shows a number for every Space, with the Spaces not
+      shown on their display dimmed: the bright number is the Space you are on.</p>
+      <p>With more than one display, each display numbers its Spaces from 1, as
+      ⌃1 … ⌃9 do, and the current Space of the display where you last clicked,
+      activated an app or switched Spaces is underlined. The shortcuts and swipes
+      act on the display under the pointer, as in macOS.</p>
+    </td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -123,8 +136,9 @@ you set it.
   Space. ⌃← and ⌃→ include full-screen Spaces and stop at the first and last
   Space, as macOS does without SpaceJumper.
 - **Transition** (off by default): a slide of the duration you choose, 0 to
-  500 ms in 10 ms steps, for the shortcuts, swipes and ⌘Tab. SpaceJumper draws
-  it itself, so ⌃1 … ⌃9 slide straight to the Space. With Reduce motion on
+  500 ms in 10 ms steps, for the shortcuts, swipes and ⌘Tab. SpaceJumper
+  slides the Spaces through the same WindowServer operations the Dock uses,
+  and ⌃1 … ⌃9 slide straight to the Space. With Reduce motion on
   (System Settings → Accessibility → Motion), the Spaces cross-fade instead,
   as macOS does without SpaceJumper; to keep the slide while Reduce motion
   stays on for the rest of macOS, turn off "Cross-fade when Reduce motion is
@@ -156,13 +170,13 @@ you set it.
 SpaceJumper relies on private macOS interfaces (see
 [How it works](#how-it-works)), which Apple can change in any update.
 
-Tested on macOS 27.0.1; also reported working on macOS 15 Sequoia.
+Tested on macOS 27.0.1 and 27.2.1, with one display and with two (the second
+an iPad through Sidecar); also reported working on macOS 15 Sequoia.
 
 Not yet tested:
 
 - macOS 26. If you find a problem, please open an
   [issue](https://github.com/alberti42/SpaceJumper/issues).
-- More than one display.
 
 ## Installation
 
@@ -354,9 +368,10 @@ Dock, `SLSManagedDisplaySetCurrentSpace` changes the Space, but
 `SLSShowSpaces` and `SLSHideSpaces` are refused, so the windows of both Spaces
 stay on screen. The bridged operations are accepted.
 
-With a transition duration set, SpaceJumper draws the slide itself, as the
-Dock does: it shows the new Space shifted one screen width to the side, moves
-both Spaces across the screen about 120 times a second
+With a transition duration set, SpaceJumper slides the Spaces with the
+operations the Dock uses, and sets the duration itself: it shows the new
+Space shifted one screen width to the side, moves both Spaces across the
+screen about 120 times a second
 (`SLSBridgedSpaceSetTransformOperation`), and then sends the same three
 requests and puts both Spaces back in place.
 
@@ -563,7 +578,8 @@ build/SpaceJumper.app/Contents/MacOS/SpaceJumper --desktop 2
   the animation by sending the Dock a trackpad swipe with a very high velocity,
   so the Dock still makes the switch. SpaceJumper creates no events of its own:
   it switches through WindowServer itself (see [How it works](#how-it-works)),
-  and it adds its own slide, the menu-bar number, ⌃1 … ⌃9 and wrap-around.
+  and it adds a slide of the duration you choose, the menu-bar number,
+  ⌃1 … ⌃9 and wrap-around.
 - [yabai](https://github.com/asmvik/yabai) is a tiling window manager that
   also moves windows between Spaces and switches Spaces, partly through code it
   loads into the Dock, which requires System Integrity Protection to be partly

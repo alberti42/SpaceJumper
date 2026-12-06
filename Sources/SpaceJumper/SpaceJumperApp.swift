@@ -28,8 +28,7 @@ private struct MenuBarLabel: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Image(nsImage: MenuBarTitleImage.make(model.menuBarTitle, name: model.menuBarShowsSpaceName ? model.spaceName : nil,
-                                              frame: model.menuBarFrame, shape: model.menuBarFrameShape))
+        Image(nsImage: image)
             .accessibilityLabel(model.statusLine)
             #if DEBUG
             // `--show-settings` opens the Settings window at launch, for
@@ -41,6 +40,16 @@ private struct MenuBarLabel: View {
                 SettingsWindow.bringToFront()
             }
             #endif
+    }
+
+    /// The single number unless the labels of another mode are there.
+    private var image: NSImage {
+        if model.menuBarIndicator != .currentSpace, !model.menuBarLabels.isEmpty {
+            return MenuBarTitleImage.make(labels: model.menuBarLabels, frame: model.menuBarFrame,
+                                          shape: model.menuBarFrameShape)
+        }
+        return MenuBarTitleImage.make(model.menuBarTitle, name: model.menuBarShowsSpaceName ? model.spaceName : nil,
+                                      frame: model.menuBarFrame, shape: model.menuBarFrameShape)
     }
 }
 

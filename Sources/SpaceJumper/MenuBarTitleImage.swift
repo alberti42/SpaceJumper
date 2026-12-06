@@ -106,6 +106,52 @@ enum MenuBarTitleImage {
         return image
     }
 
+    /// Opacity of a dimmed label (a Space that is not current on its display).
+    private static let dimmedAlpha: CGFloat = 0.35
+    /// Space between the labels of one display, and between displays.
+    private static let labelGap: CGFloat = 2
+    private static let displayGap: CGFloat = 7
+    /// The underline's thickness, and the room kept free above and below the
+    /// labels for it, so the labels do not move when the underline appears.
+    private static let underlineWidth: CGFloat = 1.5
+    private static let underlineRoom: CGFloat = 3
+
+    /// The labels of the modes `perDisplay` and `everySpace` side by side, one
+    /// group per display, each label drawn as `make` draws the single number
+    /// (same frame and shape). Dimmed labels are drawn at `dimmedAlpha`, and
+    /// an underlined label gets a line below it.
+    static func make(labels groups: [[MenuBarLabel]], frame: MenuBarFrame = .none,
+                     shape: MenuBarFrameShape = .roundedRectangle) -> NSImage {
+        let images = groups.map { $0.map { (label: $0, image: makeNumber($0.title, frame: frame, shape: shape)) } }
+        let labelHeight = images.joined().map(\.image.size.height).max() ?? 0
+        let widths = images.map { group in
+            group.map(\.image.size.width).reduce(0, +) + labelGap * CGFloat(max(group.count - 1, 0))
+        }
+        let width = widths.reduce(0, +) + displayGap * CGFloat(max(groups.count - 1, 0))
+        let size = NSSize(width: max(width, 1), height: labelHeight + 2 * underlineRoom)
+        let image = NSImage(size: size, flipped: false) { rect in
+            var x: CGFloat = 0
+            for group in images {
+                for (label, number) in group {
+                    let y = underlineRoom + (labelHeight - number.size.height) / 2
+                    number.draw(at: NSPoint(x: x, y: y), from: .zero, operation: .sourceOver,
+                                fraction: label.isDimmed ? dimmedAlpha : 1)
+                    if label.isUnderlined {
+                        NSColor.black.set()
+                        let inset: CGFloat = frame == .none ? 0 : 2
+                        NSRect(x: x + inset, y: y - underlineRoom + (underlineRoom - underlineWidth) / 2,
+                               width: number.size.width - 2 * inset, height: underlineWidth).fill()
+                    }
+                    x += number.size.width + labelGap
+                }
+                x += displayGap - labelGap
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     private static func makeNumber(_ title: String, frame: MenuBarFrame, shape: MenuBarFrameShape) -> NSImage {
         if frame != .none { return makeFramed(title, frame: frame, shape: shape) }
         let image = NSImage(size: size(for: title), flipped: false) { rect in

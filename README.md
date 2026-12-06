@@ -98,7 +98,12 @@ you set it.
   in the menu bar: an outline or a filled shape with the number cut out, as a
   rounded rectangle or a capsule. On a full-screen Space it can also show the
   name Mission Control shows: the app, or both apps in split view (off by
-  default; Settings → General → Menu Bar).
+  default; Settings → General → Menu Bar). Instead of one number it can show
+  the number of each display's current Space, or a number for every Space,
+  with the Spaces not shown on their display dimmed. Each display numbers its
+  Spaces from 1, as ⌃1 … ⌃9 do. With more than one display, the current
+  Space of the display with the active menu bar is underlined (can be
+  switched off).
 - **Settings window** (Settings… in the menu, ⌘,), shown
   [above](#spacejumper). Besides the options in this list, it lists the
   macOS shortcuts that use the same keys, and
@@ -574,6 +579,10 @@ build/SpaceJumper.app/Contents/MacOS/SpaceJumper --desktop 2
 - [yabai](https://github.com/asmvik/yabai) by asmvik: how to look up SkyLight's
   private perform function for the bridged operations
   ([#2788](https://github.com/asmvik/yabai/issues/2788)).
+- [SpaceId](https://github.com/dshnkao/SpaceId) by dshnkao: the idea of a
+  menu-bar label for every Space or every display
+  ([#4](https://github.com/alberti42/SpaceJumper/issues/4)). SpaceJumper's
+  code for it is its own.
 
 The app was created with AI assistance (Claude).
 

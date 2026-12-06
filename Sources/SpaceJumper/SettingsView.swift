@@ -672,9 +672,28 @@ private struct GeneralPane: View {
     @ObservedObject var model: AppModel
     @Bindable private var updater = Updater.shared
 
+    private var indicatorExplanation: String {
+        switch model.menuBarIndicator {
+        case .currentSpace: "The number of the current Space on the display under the pointer."
+        case .perDisplay: "The number of each display's current Space."
+        case .everySpace: "A number for every Space; Spaces not shown on their display are dimmed."
+        }
+    }
+
     var body: some View {
         Form {
             Section {
+                Picker(selection: $model.menuBarIndicator) {
+                    ForEach(MenuBarIndicator.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    Text("Show")
+                    Text(indicatorExplanation)
+                }
+                Toggle(isOn: $model.menuBarUnderlinesActiveDisplay) {
+                    Text("Underline the Space of the active display")
+                    Text("With more than one display: the display with the active menu bar, where the app you are typing in is.")
+                }
+                .disabled(model.menuBarIndicator == .currentSpace)
                 Picker("Frame", selection: $model.menuBarFrame) {
                     ForEach(MenuBarFrame.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -686,6 +705,7 @@ private struct GeneralPane: View {
                     Text("Show the name of full-screen Spaces")
                     Text("The name Mission Control shows: the app, or both apps in split view. Desktops show their number alone.")
                 }
+                .disabled(model.menuBarIndicator != .currentSpace)
             } header: {
                 Text("Menu Bar")
             } footer: {

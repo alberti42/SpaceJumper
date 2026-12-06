@@ -36,6 +36,8 @@ final class AppModel: ObservableObject {
         static let menuBarFrame = "menuBarFrame"
         static let menuBarFrameShape = "menuBarFrameShape"
         static let menuBarShowsSpaceName = "menuBarShowsSpaceName"
+        static let menuBarIndicator = "menuBarIndicator"
+        static let menuBarUnderlinesActiveDisplay = "menuBarUnderlinesActiveDisplay"
         static let menuBarRevealsSooner = "menuBarRevealsSooner"
         static let menuBarRevealWait = "menuBarRevealWaitMilliseconds"
         /// Not in Settings: `defaults write io.alberti42.SpaceJumper
@@ -50,6 +52,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var menuBarTitle = "–"
     /// Mission Control's name of the current full-screen Space; nil on a desktop.
     @Published private(set) var spaceName: String?
+    /// The labels of the modes `perDisplay` and `everySpace`, one group per
+    /// display; empty for `currentSpace`.
+    @Published private(set) var menuBarLabels: [[MenuBarLabel]] = []
     @Published private(set) var statusLine = ""
     /// Bindings that a switched-on macOS shortcut also uses.
     @Published private(set) var clashes: [ShortcutClash] = []
@@ -165,6 +170,21 @@ final class AppModel: ObservableObject {
     @Published var menuBarFrameShape: MenuBarFrameShape {
         didSet { UserDefaults.standard.set(menuBarFrameShape.rawValue, forKey: Key.menuBarFrameShape) }
     }
+    /// What the menu-bar item shows: one number, one per display, or every Space.
+    @Published var menuBarIndicator: MenuBarIndicator {
+        didSet {
+            UserDefaults.standard.set(menuBarIndicator.rawValue, forKey: Key.menuBarIndicator)
+            refresh()
+        }
+    }
+    /// Underlines the current Space of the display with the active menu bar,
+    /// with more than one display.
+    @Published var menuBarUnderlinesActiveDisplay: Bool {
+        didSet {
+            UserDefaults.standard.set(menuBarUnderlinesActiveDisplay, forKey: Key.menuBarUnderlinesActiveDisplay)
+            refresh()
+        }
+    }
     /// Shows Mission Control's name of a full-screen Space next to its number.
     @Published var menuBarShowsSpaceName: Bool {
         didSet { UserDefaults.standard.set(menuBarShowsSpaceName, forKey: Key.menuBarShowsSpaceName) }
@@ -222,7 +242,8 @@ final class AppModel: ObservableObject {
                                      Key.wrapsAround: false, Key.switchesOnActivation: false,
                                      Key.pointerFollowsActivation: false,
                                      Key.animationDuration: 0, Key.followsReduceMotion: true,
-                                     Key.menuBarShowsSpaceName: false, Key.menuBarRevealsSooner: false,
+                                     Key.menuBarShowsSpaceName: false, Key.menuBarUnderlinesActiveDisplay: true,
+                                     Key.menuBarRevealsSooner: false,
                                      Key.menuBarRevealWait: 0])
         spaceModifiers = SpaceModifiers.stored(modifiers: defaults.object(forKey: Key.spaceModifiers) as? Int,
                                                legacyPrefix: defaults.string(forKey: Key.modifierPrefix))
@@ -251,6 +272,8 @@ final class AppModel: ObservableObject {
         menuBarFrame = MenuBarFrame(rawValue: defaults.string(forKey: Key.menuBarFrame) ?? "") ?? .none
         menuBarFrameShape = MenuBarFrameShape(rawValue: defaults.string(forKey: Key.menuBarFrameShape) ?? "") ?? .roundedRectangle
         menuBarShowsSpaceName = defaults.bool(forKey: Key.menuBarShowsSpaceName)
+        menuBarIndicator = MenuBarIndicator(rawValue: defaults.string(forKey: Key.menuBarIndicator) ?? "") ?? .currentSpace
+        menuBarUnderlinesActiveDisplay = defaults.bool(forKey: Key.menuBarUnderlinesActiveDisplay)
         menuBarRevealsSooner = defaults.bool(forKey: Key.menuBarRevealsSooner)
         menuBarRevealWaitMilliseconds = defaults.integer(forKey: Key.menuBarRevealWait)
 
@@ -302,7 +325,12 @@ final class AppModel: ObservableObject {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] notification in
             let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated { self?.applicationDidActivate(app) }
+            MainActor.assumeIsolated {
+                self?.applicationDidActivate(app)
+                // The active menu bar moves with the active app's display;
+                // the underline follows it.
+                if self?.menuBarIndicator != .currentSpace { self?.refresh() }
+            }
         })
         // A letter's key depends on the keyboard layout (see KeyboardLayout).
         observers.append(DistributedNotificationCenter.default().addObserver(
@@ -931,6 +959,7 @@ final class AppModel: ObservableObject {
             .init("Move the pointer to the app", pointerFollowsActivation ? "on" : "off"),
             .init("Menu-bar frame", "\(menuBarFrame.title), \(menuBarFrameShape.title)"),
             .init("Menu-bar Space name", menuBarShowsSpaceName ? "on" : "off"),
+            .init("Menu-bar indicator", "\(menuBarIndicator.title), underline \(menuBarUnderlinesActiveDisplay ? "on" : "off")"),
             .init("Show the menu bar sooner", menuBarRevealsSooner ? "on, wait \(menuBarRevealWaitMilliseconds) ms" : "off"),
             .init("Open at login", opensAtLogin ? "on" : "off"),
         ]
@@ -1050,6 +1079,12 @@ final class AppModel: ObservableObject {
         menuBarTitle = status.title
         spaceName = status.name
         statusLine = status.line
+        let labels = switcher.map { switcher in
+            MenuBarLabel.make(menuBarIndicator, displays: switcher.displays(), current: switcher.currentSpace(of:),
+                              activeDisplay: switcher.activeMenuBarDisplay(), numbering: spaceNumbering,
+                              underlinesActive: menuBarUnderlinesActiveDisplay)
+        } ?? []
+        if labels != menuBarLabels { menuBarLabels = labels }
     }
 
     private func refreshClashes() {

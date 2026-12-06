@@ -70,6 +70,11 @@ public final class SpaceSwitcher {
         return all.first { $0.identifier == active } ?? all.first
     }
 
+    /// The identifier of the display with the active menu bar (the keyboard focus).
+    public func activeMenuBarDisplay() -> String? {
+        server.activeMenuBarDisplay()
+    }
+
     /// The current Space of `display`, taking a switch still in progress into account.
     public func currentSpace(of display: DisplaySpaces) -> UInt64 {
         if let pending, pending.display == display.identifier,

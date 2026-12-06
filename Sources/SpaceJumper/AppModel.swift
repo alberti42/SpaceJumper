@@ -55,6 +55,8 @@ final class AppModel: ObservableObject {
     /// The labels of the modes `perDisplay` and `everySpace`, one group per
     /// display; empty for `currentSpace`.
     @Published private(set) var menuBarLabels: [[MenuBarLabel]] = []
+    /// The display the underline marks (see `FocusDisplay`).
+    private var focusDisplay = FocusDisplay()
     @Published private(set) var statusLine = ""
     /// Bindings that a switched-on macOS shortcut also uses.
     @Published private(set) var clashes: [ShortcutClash] = []
@@ -272,7 +274,7 @@ final class AppModel: ObservableObject {
         menuBarFrame = MenuBarFrame(rawValue: defaults.string(forKey: Key.menuBarFrame) ?? "") ?? .none
         menuBarFrameShape = MenuBarFrameShape(rawValue: defaults.string(forKey: Key.menuBarFrameShape) ?? "") ?? .roundedRectangle
         menuBarShowsSpaceName = defaults.bool(forKey: Key.menuBarShowsSpaceName)
-        menuBarIndicator = MenuBarIndicator(rawValue: defaults.string(forKey: Key.menuBarIndicator) ?? "") ?? .currentSpace
+        menuBarIndicator = MenuBarIndicator(rawValue: defaults.string(forKey: Key.menuBarIndicator) ?? "") ?? .everySpace
         menuBarUnderlinesActiveDisplay = defaults.bool(forKey: Key.menuBarUnderlinesActiveDisplay)
         menuBarRevealsSooner = defaults.bool(forKey: Key.menuBarRevealsSooner)
         menuBarRevealWaitMilliseconds = defaults.integer(forKey: Key.menuBarRevealWait)
@@ -327,9 +329,7 @@ final class AppModel: ObservableObject {
             let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated {
                 self?.applicationDidActivate(app)
-                // The active menu bar moves with the active app's display;
-                // the underline follows it.
-                if self?.menuBarIndicator != .currentSpace { self?.refresh() }
+                self?.followMenuBarDisplay()
             }
         })
         // A letter's key depends on the keyboard layout (see KeyboardLayout).
@@ -402,6 +402,7 @@ final class AppModel: ObservableObject {
             return
         }
         followedApp = nil
+        focusDisplay.appActivated()
         // When the active app is hidden or quits, macOS activates another
         // app and does not change the Space. The activation arrives 10–16 ms
         // before the hide or quit is announced, but the previous app already
@@ -1079,12 +1080,47 @@ final class AppModel: ObservableObject {
         menuBarTitle = status.title
         spaceName = status.name
         statusLine = status.line
-        let labels = switcher.map { switcher in
-            MenuBarLabel.make(menuBarIndicator, displays: switcher.displays(), current: switcher.currentSpace(of:),
-                              activeDisplay: switcher.activeMenuBarDisplay(), numbering: spaceNumbering,
-                              underlinesActive: menuBarUnderlinesActiveDisplay)
-        } ?? []
+        refreshMenuBarLabels()
+    }
+
+    /// Reads every display's current Space and the active menu bar's display,
+    /// updates `focusDisplay`, and builds the labels of the modes `perDisplay`
+    /// and `everySpace`.
+    private func refreshMenuBarLabels() {
+        guard let switcher else { return }
+        let displays = switcher.displays()
+        let current = Dictionary(displays.map { ($0.identifier, switcher.currentSpace(of: $0)) },
+                                 uniquingKeysWith: { first, _ in first })
+        let before = focusDisplay.display
+        focusDisplay.update(menuBarDisplay: switcher.activeMenuBarDisplay(), currentSpaces: current)
+        if focusDisplay.display != before {
+            log.info("underlined display \(self.focusDisplay.display ?? "none", privacy: .public)")
+        }
+        let labels = MenuBarLabel.make(menuBarIndicator, displays: displays, current: switcher.currentSpace(of:),
+                                       activeDisplay: focusDisplay.display, numbering: spaceNumbering,
+                                       underlinesActive: menuBarUnderlinesActiveDisplay)
         if labels != menuBarLabels { menuBarLabels = labels }
+    }
+
+    /// The active menu bar moves to the activated app's display 27–110 ms
+    /// after `didActivateApplicationNotification` (measured 2026-12-06), and
+    /// SkyLight announces no such change, so the labels are read again a few
+    /// times after an activation; the last read settles `focusDisplay`.
+    private static let menuBarFollowDelays: [TimeInterval] = [0.05, 0.1, 0.2, 0.3]
+
+    private func followMenuBarDisplay() {
+        guard menuBarIndicator != .currentSpace else { return }
+        for delay in Self.menuBarFollowDelays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                let before = self.focusDisplay.display
+                if delay == Self.menuBarFollowDelays.last { self.focusDisplay.activationSettled() }
+                if self.focusDisplay.display != before {
+                    log.info("underlined display \(self.focusDisplay.display ?? "none", privacy: .public) (activation settled)")
+                }
+                self.refreshMenuBarLabels()
+            }
+        }
     }
 
     private func refreshClashes() {

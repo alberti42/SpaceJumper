@@ -1,18 +1,19 @@
 /// What the menu-bar item shows (issue #4).
 public enum MenuBarIndicator: String, CaseIterable, Sendable {
-    /// The number of the current Space on the display under the pointer.
-    case currentSpace
+    /// One label per Space, grouped by display; Spaces that are not current
+    /// on their display are dimmed. The default.
+    case everySpace
     /// One label per display: the number of its current Space.
     case perDisplay
-    /// One label per Space, grouped by display; Spaces that are not current
-    /// on their display are dimmed.
-    case everySpace
+    /// The number of the current Space on the display under the pointer
+    /// (the only mode up to v0.9.0-beta.2).
+    case currentSpace
 
     public var title: String {
         switch self {
-        case .currentSpace: "Current Space"
-        case .perDisplay: "Current Space of each display"
         case .everySpace: "Every Space"
+        case .perDisplay: "Current Space of each display"
+        case .currentSpace: "Current Space"
         }
     }
 }

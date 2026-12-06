@@ -94,16 +94,17 @@ you set it.
   app, the pointer stays where it is. When you quit or hide the active app,
   the pointer stays too. Turn it on in Settings → macOS; it
   needs Accessibility access.
-- **Menu-bar item** showing the number of the current Space. It can have a frame, to tell it apart from other numbers
+- **Menu-bar item** showing a number for every Space, with the Spaces not
+  shown on their display dimmed. Instead it can show the number of each
+  display's current Space, or the number of the current Space alone (Settings
+  → General → Menu Bar). Each display numbers its Spaces from 1, as ⌃1 … ⌃9
+  do. The numbers can have a frame, to tell them apart from other numbers
   in the menu bar: an outline or a filled shape with the number cut out, as a
-  rounded rectangle or a capsule. On a full-screen Space it can also show the
-  name Mission Control shows: the app, or both apps in split view (off by
-  default; Settings → General → Menu Bar). Instead of one number it can show
-  the number of each display's current Space, or a number for every Space,
-  with the Spaces not shown on their display dimmed. Each display numbers its
-  Spaces from 1, as ⌃1 … ⌃9 do. With more than one display, the current
-  Space of the display with the active menu bar is underlined (can be
-  switched off).
+  rounded rectangle or a capsule. With the current Space alone, a full-screen
+  Space can also show the name Mission Control shows: the app, or both apps
+  in split view (off by default). With more than one display, the current
+  Space of the display where you last activated an app or switched Spaces
+  is underlined (can be switched off).
 - **Settings window** (Settings… in the menu, ⌘,), shown
   [above](#spacejumper). Besides the options in this list, it lists the
   macOS shortcuts that use the same keys, and
@@ -166,7 +167,7 @@ Not yet tested:
 1. Download [`SpaceJumper.zip`](https://github.com/alberti42/SpaceJumper/releases/latest/download/SpaceJumper.zip)
    from the [latest release](https://github.com/alberti42/SpaceJumper/releases/latest).
 2. Unzip it and move `SpaceJumper.app` to the Applications folder.
-3. Open it. The number of the current Space appears in the menu bar.
+3. Open it. The numbers of your Spaces appear in the menu bar, the current one bright.
 4. macOS asks whether SpaceJumper may use Accessibility. Allow it for instant
    trackpad swipes (System Settings → Privacy & Security → Accessibility); the
    keyboard shortcuts work without it. See

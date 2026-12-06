@@ -176,6 +176,7 @@ final class AppModel: ObservableObject {
     @Published var menuBarIndicator: MenuBarIndicator {
         didSet {
             UserDefaults.standard.set(menuBarIndicator.rawValue, forKey: Key.menuBarIndicator)
+            updateClickMonitor()
             refresh()
         }
     }
@@ -184,6 +185,7 @@ final class AppModel: ObservableObject {
     @Published var menuBarUnderlinesActiveDisplay: Bool {
         didSet {
             UserDefaults.standard.set(menuBarUnderlinesActiveDisplay, forKey: Key.menuBarUnderlinesActiveDisplay)
+            updateClickMonitor()
             refresh()
         }
     }
@@ -305,6 +307,7 @@ final class AppModel: ObservableObject {
         }
         updateGestureTap()
         updateInputTap()
+        updateClickMonitor()
         refreshMacOSSettings()
         if switcher != nil { menuBarRevealer = MenuBarRevealer() }
         updateMenuBarRevealer()
@@ -402,7 +405,7 @@ final class AppModel: ObservableObject {
             return
         }
         followedApp = nil
-        focusDisplay.appActivated()
+        focusDisplay.userActed()
         // When the active app is hidden or quits, macOS activates another
         // app and does not change the Space. The activation arrives 10–16 ms
         // before the hide or quit is announced, but the previous app already
@@ -1105,7 +1108,8 @@ final class AppModel: ObservableObject {
     /// The active menu bar moves to the activated app's display 27–110 ms
     /// after `didActivateApplicationNotification` (measured 2026-12-06), and
     /// SkyLight announces no such change, so the labels are read again a few
-    /// times after an activation; the last read settles `focusDisplay`.
+    /// times after an activation or a click; the last read settles
+    /// `focusDisplay`.
     private static let menuBarFollowDelays: [TimeInterval] = [0.05, 0.1, 0.2, 0.3]
 
     private func followMenuBarDisplay() {
@@ -1114,12 +1118,33 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
                 let before = self.focusDisplay.display
-                if delay == Self.menuBarFollowDelays.last { self.focusDisplay.activationSettled() }
+                if delay == Self.menuBarFollowDelays.last { self.focusDisplay.userActionSettled() }
                 if self.focusDisplay.display != before {
-                    log.info("underlined display \(self.focusDisplay.display ?? "none", privacy: .public) (activation settled)")
+                    log.info("underlined display \(self.focusDisplay.display ?? "none", privacy: .public) (settled)")
                 }
                 self.refreshMenuBarLabels()
             }
+        }
+    }
+
+    /// Clicks anywhere outside SpaceJumper, while the underline is shown: a
+    /// click into the app that is already active, on another display, moves
+    /// the menu bar without an activation. A global monitor of mouse events
+    /// needs no Accessibility (key events would).
+    private var clickMonitor: Any?
+
+    private func updateClickMonitor() {
+        let wanted = menuBarIndicator != .currentSpace && menuBarUnderlinesActiveDisplay
+        if wanted, clickMonitor == nil {
+            clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.focusDisplay.userActed()
+                    self?.followMenuBarDisplay()
+                }
+            }
+        } else if !wanted, let monitor = clickMonitor {
+            NSEvent.removeMonitor(monitor)
+            clickMonitor = nil
         }
     }
 

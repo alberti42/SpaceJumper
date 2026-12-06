@@ -691,7 +691,7 @@ private struct GeneralPane: View {
                 }
                 Toggle(isOn: $model.menuBarUnderlinesActiveDisplay) {
                     Text("Underline the Space of the active display")
-                    Text("With more than one display: the display where you last activated an app or switched Spaces.")
+                    Text("With more than one display: the display where you last clicked, activated an app or switched Spaces.")
                 }
                 .disabled(model.menuBarIndicator == .currentSpace)
                 Picker("Frame", selection: $model.menuBarFrame) {

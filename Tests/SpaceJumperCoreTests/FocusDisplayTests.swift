@@ -42,34 +42,34 @@ import Testing
         #expect(focus.display == "A")
     }
 
-    @Test func activationOnTheMenuBarsDisplayTakesTheFocusWhenSettled() {
+    @Test func actionOnTheMenuBarsDisplayTakesTheFocusWhenSettled() {
         var focus = FocusDisplay()
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 10])
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 11])
-        focus.appActivated()
+        focus.userActed()
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 11])
         #expect(focus.display == "B")
-        focus.activationSettled()
+        focus.userActionSettled()
         #expect(focus.display == "A")
     }
 
-    @Test func menuBarMovingAfterActivationIsTakenAtOnce() {
+    @Test func menuBarMovingAfterActionIsTakenAtOnce() {
         var focus = FocusDisplay()
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 10])
-        focus.appActivated()
+        focus.userActed()
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 10])
         focus.update(menuBarDisplay: "B", currentSpaces: ["A": 1, "B": 10])
         #expect(focus.display == "B")
-        focus.activationSettled()
+        focus.userActionSettled()
         #expect(focus.display == "B")
     }
 
-    @Test func spaceChangeAfterActivationWins() {
+    @Test func spaceChangeAfterActionWins() {
         var focus = FocusDisplay()
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 10])
-        focus.appActivated()
+        focus.userActed()
         focus.update(menuBarDisplay: "A", currentSpaces: ["A": 1, "B": 11])
-        focus.activationSettled()
+        focus.userActionSettled()
         #expect(focus.display == "B")
     }
 }

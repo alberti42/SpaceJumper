@@ -103,8 +103,8 @@ you set it.
   rounded rectangle or a capsule. With the current Space alone, a full-screen
   Space can also show the name Mission Control shows: the app, or both apps
   in split view (off by default). With more than one display, the current
-  Space of the display where you last activated an app or switched Spaces
-  is underlined (can be switched off).
+  Space of the display where you last clicked, activated an app or
+  switched Spaces is underlined (can be switched off).
 - **Settings window** (Settings… in the menu, ⌘,), shown
   [above](#spacejumper). Besides the options in this list, it lists the
   macOS shortcuts that use the same keys, and

@@ -6,6 +6,81 @@
         <description>Updates of SpaceJumper. .github/workflows/publish-release.yml adds an item for each published release.</description>
         <language>en</language>
         <item>
+            <title>0.9.0</title>
+            <pubDate>Sun, 06 Dec 2026 10:19:31 +0000</pubDate>
+            <sparkle:version>19</sparkle:version>
+            <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <link>https://github.com/alberti42/SpaceJumper/releases/tag/v0.9.0</link>
+            <sparkle:informationalUpdate>
+                <sparkle:belowVersion>4</sparkle:belowVersion>
+            </sparkle:informationalUpdate>
+            <enclosure url="https://github.com/alberti42/SpaceJumper/releases/download/v0.9.0/SpaceJumper.zip" length="4463792" type="application/octet-stream" sparkle:edSignature="qOhI/1mbhZiaguJCUhMPusO8rPJs4hURuLHxZBXr7ibrPm9gMK2S7dRBTRgKyoiXkDnDctjqN0FWsuLqeov2Cg=="/>
+        
+            <description><![CDATA[
+<p>Thanks to <a href="https://github.com/BitCalSaul">@BitCalSaul</a>, <a href="https://github.com/peraperkan">@peraperkan</a> and <a href="https://github.com/jqtmviyu">@jqtmviyu</a> for their suggestions and feedback in the issues: the shortcut to the previous Space (<a href="https://github.com/alberti42/SpaceJumper/issues/2">#2</a>), switching the Space on the display under the pointer and the pointer that follows the focus (<a href="https://github.com/alberti42/SpaceJumper/issues/3">#3</a>), the recorded modifier keys and key combinations, and the menu-bar labels for every Space (<a href="https://github.com/alberti42/SpaceJumper/issues/4">#4</a>).</p>
+<h3>Added</h3>
+<ul>
+<li>Settings → macOS → Mission Control: "Move the pointer to the app you switch to" (off by default). When a window gets the keyboard focus, the pointer moves to its centre, unless your last click was on that app. When you quit or hide the active app, the pointer stays. Needs Accessibility access.</li>
+<li>Settings → Spaces: "Go to the previous Space", a shortcut that goes back to the last Space where you clicked or typed, on the display under the pointer; Spaces you only swiped or switched through do not count. Pressed again, it returns (<a href="https://github.com/alberti42/SpaceJumper/issues/2">#2</a>). Telling the Spaces apart needs Accessibility access; without it, every Space you pass through counts. It has no keys until you record some, and it gets the same check against other apps and the same "Force … to take priority over the other app" switch as the app shortcuts.</li>
+<li>Settings → Apps: each app shortcut is a field that records any key combination, as the shortcut fields of System Settings do. A new app gets ⌃⌘ and a letter of its name. With Accessibility access, SpaceJumper checks whether another app already uses a combination when you record it (it presses the keys once, so that app reacts); if one does, SpaceJumper does not listen for it unless you switch on "Force … to take priority over the other app", and then takes the key press before the other app does. Shortcuts with only one of ⌃, ⌥, ⌘ (⇧ aside) show which keys they take from every app (<a href="https://github.com/alberti42/SpaceJumper/issues/4">#4</a>).</li>
+<li>Settings → General → Menu Bar: "Show" chooses what the menu-bar item shows: a number for every Space, with the Spaces not shown on their display dimmed (the default), the number of each display's current Space, or the number of the current Space alone, as before (<a href="https://github.com/alberti42/SpaceJumper/issues/4">#4</a>). Each display numbers its Spaces from 1, as ⌃1 … ⌃9 do. With more than one display, "Underline the Space of the active display" (on by default) underlines the current Space of the display where you last clicked, activated an app or switched Spaces. The labels take the frame and shape chosen below.</li>
+<li>Settings: resting the pointer on a row that shows one of macOS's own settings (the Mission Control options, the hidden menu bar and Dock, Reduce motion, the swipe set in macOS) shows a note that it is a macOS setting, not a SpaceJumper feature.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>With several displays, the shortcuts and swipes switch the Space on the display under the pointer, as macOS does, not on the display with the active menu bar (the one with the keyboard focus). Before, you had to click an app on the other display first (<a href="https://github.com/alberti42/SpaceJumper/issues/3">#3</a>).</li>
+<li>"Switch instantly with ⌘Tab" needs Accessibility access. On every Space change macOS makes an app of the new Space active; SpaceJumper took an activation up to 0.1 s after macOS announced the change for macOS's and did not follow it, and a later one for yours. It now decides by whether you pressed a key or clicked since the change, which an event tap sees, and a slow Mac can no longer make it switch back to the Space it came from.</li>
+<li>From macOS 27.2.1 on, trackpad swipes no longer ask the Dock whether App Exposé is open: macOS itself now switches Spaces on a swipe in App Exposé, and the Dock no longer shows App Exposé to Accessibility. Swipes in App Exposé switch instantly, as elsewhere.</li>
+<li>Settings → Spaces: the modifier keys of ← → and 1 … 9 are recorded in a field (click it, hold the keys, let go) instead of chosen from a menu of five. Any set of ⌃ ⌥ ⇧ ⌘ that includes ⌃, ⌥ or ⌘ works; without ⌃, a note names the keys the shortcuts take from every app. A set that would give a Space shortcut the keys of an app shortcut is refused. The choice made in the menu is kept (<a href="https://github.com/alberti42/SpaceJumper/issues/4">#4</a>).</li>
+<li>App shortcuts no longer share one choice of modifier keys: the "Modifier keys" menu of Settings → Apps is removed, and each shortcut keeps the modifier keys and letter it had.</li>
+<li>App shortcuts bring the app forward again, once, when macOS gives the focus to another app during the switch, until you press a key or click; before, for 0.1 s after macOS announced the change. This needs Accessibility access too.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>A clash of an app shortcut with a macOS shortcut was listed under Conflicts in Settings → Spaces, with advice to choose other modifier keys for the Space shortcuts. It now appears under the app's row in Settings → Apps (and a clash of "Go to the previous Space" under its row), with a button to Keyboard Shortcuts.</li>
+<li>An app shortcut pressed while its app is active but has no window on screen (the window was closed or minimized) now opens a window or brings the minimized one back, as a click on the app's Dock icon does. Before, it did nothing.</li>
+</ul>
+<h2>Changes since v0.8.0</h2>
+<ul>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/72c0f8d">72c0f8d</a> Version bump to v0.9.0 (build 19)</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/5d662a7">5d662a7</a> New README screenshots, and credit the issues' contributors in the changelog</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/1073c25">1073c25</a> Version bump to v0.9.0-beta.3 (build 18)</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/9470af6">9470af6</a> Move the underline on clicks too</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/a83c290">a83c290</a> Underline the display last worked on, and show every Space by default</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/d28d17a">d28d17a</a> Show a menu-bar label for each display or every Space</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/1cee6c9">1cee6c9</a> Give ⌥ notes only to keys that type, and a note for arrows</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/8e87b0c">8e87b0c</a> Show a recorded shortcut's macOS clash under its own row</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/44329dc">44329dc</a> Record the modifier keys of the Space shortcuts in a field</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/7bd679e">7bd679e</a> Version bump to v0.9.0-beta.2 (build 17)</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/79f2d10">79f2d10</a> Skip Spaces passed through in the previous-Space history</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/4796ca9">4796ca9</a> Version bump to v0.9.0-beta.2 (build 16)</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/192027b">192027b</a> Add a shortcut that goes back to the previous Space (#2)</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/fd51099">fd51099</a> Reopen an active app without a window on screen from its shortcut</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/c2ee695">c2ee695</a> Rename the force toggle to "Force … to take priority over the other app"</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/194be06">194be06</a> Record any key combination for an app shortcut</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/90f3b50">90f3b50</a> Remove the window-list fallback for the clicked app</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/3874087">3874087</a> Version bump to v0.9.0-beta.1 (build 15)</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/4e5dc6a">4e5dc6a</a> Switch the Space on the display under the pointer</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/ff89c43">ff89c43</a> Show a hover note on rows that mirror a macOS setting</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/20f772c">20f772c</a> Skip the Dock's App Exposé check on swipes from macOS 27.2.1</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/7556756">7556756</a> Tell WindowServer's activations from the user's by input, not 0.1 s</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/e823ae3">e823ae3</a> Run the pointer follower on its own thread, without AX timeouts</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/bd37fb7">bd37fb7</a> Update the Homebrew cask when a release is published</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/8356025">8356025</a> Record clicks with an event tap before the app receives them</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/ca060a4">ca060a4</a> Treat a Space change as an input instead of a 0.1 s window</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/2e94701">2e94701</a> Leave the pointer when the active app quits or is hidden</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/eeb9227">eeb9227</a> Follow the keyboard focus instead of guessing clicks from timing</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/bf457d8">bf457d8</a> Move the pointer after clicks in the Dock and Mission Control</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/4dca34d">4dca34d</a> Recognise clicks by recording mouse-downs</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/5a74161">5a74161</a> Always move the pointer to the centre of the focused window</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/34e9399">34e9399</a> Move the pointer to the app you switch to</li>
+<li><a href="https://github.com/alberti42/SpaceJumper/commit/b271572">b271572</a> Release v0.8.0 (automatic appcast update)</li>
+</ul>
+<p><strong>Full diff:</strong> https://github.com/alberti42/SpaceJumper/compare/v0.8.0...v0.9.0</p>
+            ]]></description>
+        </item>
+        <item>
             <title>0.8.0</title>
             <pubDate>Sat, 14 Nov 2026 13:28:11 +0000</pubDate>
             <sparkle:version>14</sparkle:version>

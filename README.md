@@ -18,6 +18,24 @@ Free and open source (GPL-3.0). Requires macOS 15 Sequoia or later; runs nativel
 Apple silicon and Intel Macs. Works with System Integrity Protection (SIP)
 enabled, as it is on every Mac by default: you do not need to turn it off.
 
+> [!WARNING]
+> **macOS 27.3 blocks SpaceJumper from switching Spaces.** Starting with
+> macOS 27.3, Apple's WindowManager process rejects every request from a
+> third-party app to show, hide or switch Spaces, or to move windows between
+> them; macOS 27.2 and earlier accepted these requests. On macOS 27.3 SpaceJumper's shortcuts
+> and swipes change the number in the menu bar, but the screen stays on the
+> same Space. This happens with System Integrity Protection enabled or
+> disabled. See [Status](#status).
+>
+> Other apps that switch Spaces or move windows between them are blocked too:
+> [yabai](https://github.com/asmvik/yabai/issues/2853),
+> [WhichSpace](https://github.com/gechr/WhichSpace/issues/108),
+> [paneru](https://github.com/karinushka/paneru/issues/511) and
+> [KiwiDesk](https://github.com/KiwiCanopy/KiwiDesk/issues/3931).
+>
+> If you rely on such apps, tell Apple: open the Feedback Assistant app on
+> your Mac, or use [apple.com/feedback](https://www.apple.com/feedback/macos.html).
+
 > [!NOTE]
 > **Using an older macOS?** [Open an issue](https://github.com/alberti42/SpaceJumper/issues/new) with your macOS version and Mac model. SpaceJumper may be able to support it. The private interfaces for switching Spaces can differ between macOS versions, so you would get a preview build for your macOS; all it takes is to try it and tell what you see in the issue.
 
@@ -172,6 +190,17 @@ SpaceJumper relies on private macOS interfaces (see
 
 Tested on macOS 27.0.1 and 27.2.1, with one display and with two (the second
 an iPad through Sidecar); also reported working on macOS 15 Sequoia.
+
+**macOS 27.3 (build 26C62): switching Spaces does not work**
+([issue #5](https://github.com/alberti42/SpaceJumper/issues/5)). SpaceJumper
+switches through SkyLight's bridged window-management operations, which
+WindowServer's client library hands to Apple's WindowManager process. In
+macOS 27.3 WindowManager rejects every such operation from an app and logs
+"Rejecting bridged window management operation … from …". The rejection
+checks no permission, entitlement or signature: no app can pass it. The other ways
+SpaceJumper could reach WindowServer itself change which Space macOS calls
+current, but the screen stays on the old Space. Settings that do not switch
+Spaces, such as the hidden menu bar and the hidden Dock, are not affected.
 
 Not yet tested:
 
